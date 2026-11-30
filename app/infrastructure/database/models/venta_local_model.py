@@ -32,7 +32,7 @@ class VentaLocalModel(db.Model):
     sesion_id = db.Column(db.Uuid, db.ForeignKey("sesiones_venta.id"), nullable=False, index=True)
     usuario_id = db.Column(db.Uuid, db.ForeignKey("usuarios.id"), nullable=True, index=True)
     medio_pago = db.Column(db.String(20), nullable=False)
-    total = db.Column(db.Integer, nullable=False, default=0)
+    total = db.Column(db.BigInteger, nullable=False, default=0)
     creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
     sesion = db.relationship("SesionVentaModel", back_populates="ventas")
@@ -52,6 +52,6 @@ class VentaLocalItemModel(db.Model):
     producto_id = db.Column(db.Uuid, db.ForeignKey("productos.id"), nullable=False)
     nombre = db.Column(db.String(200), nullable=False)
     cantidad = db.Column(db.Integer, nullable=False)
-    precio_unitario = db.Column(db.Integer, nullable=False)
+    precio_unitario = db.Column(db.BigInteger, nullable=False)
 
     venta = db.relationship("VentaLocalModel", back_populates="items")

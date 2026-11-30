@@ -10,6 +10,7 @@ class UsuarioModel(db.Model):
     id = db.Column(db.Uuid, primary_key=True, default=uuid.uuid4)
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
+    password_configurada = db.Column(db.Boolean, nullable=False, default=True)
     nombre = db.Column(db.String(100), nullable=False)
     apellido = db.Column(db.String(100))
     telefono = db.Column(db.String(30))

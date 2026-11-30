@@ -10,8 +10,8 @@ class DetallePedidoModel(db.Model):
     pedido_id = db.Column(db.Uuid, db.ForeignKey("pedidos.id"), nullable=False, index=True)
     producto_id = db.Column(db.Uuid, db.ForeignKey("productos.id"), nullable=True)
     cantidad = db.Column(db.Integer, nullable=False)
-    precio_unitario = db.Column(db.Integer, nullable=False)
-    precio_original = db.Column(db.Integer)
+    precio_unitario = db.Column(db.Numeric(10, 2), nullable=False)
+    precio_original = db.Column(db.Numeric(10, 2))
     color = db.Column(db.String(50))
     nombre = db.Column(db.String(150))
 

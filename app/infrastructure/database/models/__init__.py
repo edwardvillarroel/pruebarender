@@ -3,6 +3,7 @@
 
 from app.infrastructure.database.models.carrito_model import CarritoItemModel, CarritoModel
 from app.infrastructure.database.models.categoria_model import CategoriaModel
+from app.infrastructure.database.models.cupon_model import CuponModel
 from app.infrastructure.database.models.detalle_pedido_model import DetallePedidoModel
 from app.infrastructure.database.models.documento_tributario_model import (
     DocumentoTributarioModel,
@@ -26,6 +27,7 @@ __all__ = [
     "CarritoItemModel",
     "CarritoModel",
     "CategoriaModel",
+    "CuponModel",
     "DetallePedidoModel",
     "DocumentoTributarioModel",
     "LogAuditoriaModel",

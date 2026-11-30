@@ -10,7 +10,7 @@ class CarritoModel(db.Model):
     __tablename__ = "carrito"
 
     id = db.Column(db.Uuid, primary_key=True, default=uuid.uuid4)
-    usuario_id = db.Column(db.Uuid, unique=True, nullable=False)
+    usuario_id = db.Column(db.Uuid, db.ForeignKey("usuarios.id"), unique=True, nullable=False)
     creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     actualizado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
@@ -27,7 +27,7 @@ class CarritoItemModel(db.Model):
 
     id = db.Column(db.Uuid, primary_key=True, default=uuid.uuid4)
     carrito_id = db.Column(db.Uuid, db.ForeignKey("carrito.id"), nullable=False)
-    producto_id = db.Column(db.Uuid, nullable=False)
+    producto_id = db.Column(db.Uuid, db.ForeignKey("productos.id"), nullable=False)
     cantidad = db.Column(db.Integer, nullable=False)
     color = db.Column(db.String(50))
     agregado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
