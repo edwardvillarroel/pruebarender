@@ -6,7 +6,8 @@ from gateway.infrastructure.pg_pool import adquirir_conexion
 
 _CAMPOS_USUARIO = (
     "id, email, password_hash, nombre, apellido, rol, activo, "
-    "auth_provider, google_sub, mfa_secret, mfa_activo, password_configurada"
+    "auth_provider, google_sub, mfa_secret, mfa_secret_pendiente, "
+    "mfa_activo, password_configurada"
 )
 
 
@@ -304,11 +305,42 @@ def actualizar_mfa(user_id, mfa_secret, mfa_activo):
             cursor.execute(
                 """
                 UPDATE usuarios
-                SET mfa_secret = %s, mfa_activo = %s
+                SET mfa_secret = %s,
+                    mfa_activo = %s,
+                    mfa_secret_pendiente = NULL
                 WHERE id = %s
                 """,
                 (mfa_secret, bool(mfa_activo), uuid.UUID(user_id)),
             )
+
+
+def guardar_mfa_pendiente(user_id, mfa_secret):
+    """Deja un secreto en verificacion sin tocar el secreto activo."""
+
+    with adquirir_conexion() as conexion:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                "UPDATE usuarios SET mfa_secret_pendiente = %s WHERE id = %s",
+                (mfa_secret, uuid.UUID(user_id)),
+            )
+
+
+def promover_mfa_pendiente(user_id):
+    """Promueve el secreto pendiente recien despues de verificar el TOTP."""
+
+    with adquirir_conexion() as conexion:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE usuarios
+                SET mfa_secret = mfa_secret_pendiente,
+                    mfa_secret_pendiente = NULL,
+                    mfa_activo = true
+                WHERE id = %s AND mfa_secret_pendiente IS NOT NULL
+                """,
+                (uuid.UUID(user_id),),
+            )
+            return cursor.rowcount > 0
 
 
 def buscar_usuario_por_google_sub(google_sub):

@@ -77,6 +77,10 @@ _ALTERS_USUARIOS = [
         "ALTER TABLE usuarios ADD COLUMN mfa_secret varchar(64)",
     ),
     (
+        "mfa_secret_pendiente",
+        "ALTER TABLE usuarios ADD COLUMN mfa_secret_pendiente varchar(64)",
+    ),
+    (
         "mfa_activo",
         "ALTER TABLE usuarios ADD COLUMN mfa_activo boolean DEFAULT false NOT NULL",
     ),

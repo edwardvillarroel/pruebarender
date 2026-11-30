@@ -2,6 +2,7 @@ from flask import Blueprint, Response, request
 from flask_jwt_extended import get_jwt, verify_jwt_in_request
 from flask_jwt_extended.exceptions import NoAuthorizationError, InvalidHeaderError
 import jwt as pyjwt
+from gateway.api.sesion import es_ticket_mfa
 from gateway.infrastructure.proxy import reenviar
 
 proxy_bp = Blueprint("proxy", __name__)
@@ -16,7 +17,7 @@ def proxy(ruta):
         claims = {}
 
     cabeceras_internas = {}
-    if claims:
+    if claims and not es_ticket_mfa(claims):
         cabeceras_internas = {
             "X-User-Id": claims.get("sub") or "",
             "X-User-Rol": claims.get("rol") or "",

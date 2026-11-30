@@ -1,8 +1,9 @@
 from urllib.parse import urlencode
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, request
-from flask_jwt_extended import decode_token, get_jwt_identity, jwt_required
+from flask_jwt_extended import decode_token, get_jwt_identity
 from gateway.api.rate_limit import limiter
+from gateway.api.sesion import sesion_requerida
 from gateway.application.auth import (
     BloqueoMfa,
     CodigoExpirado,
@@ -221,7 +222,7 @@ def mfa_verificar():
 
 
 @auth_bp.get("/auth/mfa/configurar")
-@jwt_required()
+@sesion_requerida()
 def mfa_configurar():
     try:
         datos = configurar_mfa(get_jwt_identity())
@@ -233,7 +234,7 @@ def mfa_configurar():
 
 
 @auth_bp.post("/auth/mfa/activar")
-@jwt_required()
+@sesion_requerida()
 def mfa_activar():
     datos = request.get_json(silent=True) or {}
     try:
@@ -253,7 +254,7 @@ def mfa_activar():
 
 
 @auth_bp.post("/auth/mfa/desactivar")
-@jwt_required()
+@sesion_requerida()
 def mfa_desactivar():
     datos = request.get_json(silent=True) or {}
     try:
@@ -274,7 +275,7 @@ def mfa_desactivar():
 
 
 @auth_bp.post("/auth/mfa/codigos-respaldo")
-@jwt_required()
+@sesion_requerida()
 def mfa_codigos_respaldo():
     try:
         resultado = regenerar_codigos_respaldo(get_jwt_identity())
@@ -388,7 +389,7 @@ def confirmar_recuperacion():
 
 
 @auth_bp.post("/auth/cambiar-contrasena")
-@jwt_required()
+@sesion_requerida()
 @limiter.limit("5 per minute")
 def cambiar_contrasena_ruta():
     datos = request.get_json(silent=True) or {}
@@ -440,7 +441,7 @@ def logout():
     return _borrar_cookie_refresh(jsonify(mensaje="Sesion Cerrada"))
 
 @auth_bp.get("/auth/me")
-@jwt_required()
+@sesion_requerida()
 def perfil():
     try:
         user = obtener_perfil(get_jwt_identity())

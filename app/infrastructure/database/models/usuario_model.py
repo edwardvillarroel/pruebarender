@@ -19,6 +19,7 @@ class UsuarioModel(db.Model):
     auth_provider = db.Column(db.String(20), nullable=False, default="local")
     google_sub = db.Column(db.String(255))
     mfa_secret = db.Column(db.String(64))
+    mfa_secret_pendiente = db.Column(db.String(64))
     mfa_activo = db.Column(db.Boolean, nullable=False, default=False)
     creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     eliminado_en = db.Column(db.DateTime(timezone=True))

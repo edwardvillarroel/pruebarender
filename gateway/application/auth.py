@@ -531,7 +531,9 @@ def configurar_mfa(user_id):
         raise CredencialesInvalidas()
 
     secreto = generar_secreto_totp()
-    repositorios.actualizar_mfa(user_id, secreto, False)
+    # No tocamos mfa_secret ni mfa_activo: el secreto nuevo queda pendiente
+    # hasta que /auth/mfa/activar verifique un codigo TOTP valido.
+    repositorios.guardar_mfa_pendiente(user_id, secreto)
     repositorios.registrar_log("mfa_secreto_generado", user_id, "", "")
     return {
         "secreto": secreto,
@@ -546,7 +548,7 @@ def activar_mfa(user_id, codigo):
     if usuario is None:
         raise CredencialesInvalidas()
 
-    secreto = usuario.get("mfa_secret")
+    secreto = usuario.get("mfa_secret_pendiente")
     if not secreto:
         raise DatosInvalidos("Primero genera el secreto con /auth/mfa/configurar")
 
@@ -554,7 +556,8 @@ def activar_mfa(user_id, codigo):
         repositorios.registrar_log("mfa_activacion_fallo", user_id, "", "")
         raise CredencialesInvalidas()
 
-    repositorios.actualizar_mfa(user_id, secreto, True)
+    if not repositorios.promover_mfa_pendiente(user_id):
+        raise CredencialesInvalidas()
     repositorios.revocar_tokens_de_usuario(user_id)
     codigos = generar_codigos_respaldo()
     repositorios.guardar_codigos_respaldo(
