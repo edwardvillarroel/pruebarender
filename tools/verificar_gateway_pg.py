@@ -108,8 +108,10 @@ R.guardar_codigo(email, "hash-verif", dt.datetime.now(dt.timezone.utc) + dt.time
 c = R.buscar_codigo(email)
 check("guardar_codigo + buscar_codigo", c is not None and c["codigo_hash"] == "hash-verif")
 check("  usado es booleano y arranca en false", c["usado"] is False)
-R.marcar_codigo_usado(email)
-check("marcar_codigo_usado", R.buscar_codigo(email) is None)
+check("  buscar_codigo devuelve id", c.get("id") is not None, f"id={c.get('id')}")
+check("consumir_codigo devuelve True la primera vez", R.consumir_codigo(c["id"]) is True)
+check("consumir_codigo devuelve False la segunda vez", R.consumir_codigo(c["id"]) is False)
+check("consumir_codigo", R.buscar_codigo(email) is None)
 
 print("\n6. codigos de respaldo")
 R.guardar_codigos_respaldo(uid, ["h1", "h2", "h3"])

@@ -166,7 +166,7 @@ def buscar_codigo(email):
         with conexion.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT email, codigo_hash, expira_en, usado
+                SELECT id, email, codigo_hash, expira_en, usado
                 FROM codigos_verificacion
                 WHERE LOWER(email) = LOWER(%s) AND usado = false
                 ORDER BY creado_en DESC
@@ -182,13 +182,29 @@ def buscar_codigo(email):
             return registro
 
 
-def marcar_codigo_usado(email):
+def consumir_codigo(codigo_id):
+    """Marca el codigo como usado en una sola sentencia atomica.
+
+    Devuelve True solo si esta llamada fue la que lo consumio. Entre
+    `buscar_codigo` y este UPDATE hay una ventana; si dos intentos compiten por
+    el mismo codigo, el UPDATE con `usado = false` deja pasar a uno solo y el
+    otro recibe False. La expiracion se evalua en la misma sentencia para que no
+    haya ventana entre "esta vigente" y "marcar usado".
+    """
     with adquirir_conexion() as conexion:
         with conexion.cursor() as cursor:
             cursor.execute(
-                "UPDATE codigos_verificacion SET usado = true WHERE LOWER(email) = LOWER(%s)",
-                (email,),
+                """
+                UPDATE codigos_verificacion
+                   SET usado = true
+                 WHERE id = %s
+                   AND usado = false
+                   AND expira_en > now()
+                RETURNING id
+                """,
+                (codigo_id,),
             )
+            return cursor.fetchone() is not None
 
 
 def buscar_bloqueo(clave, tipo):

@@ -296,7 +296,10 @@ def confirmar_registro(email, codigo, password, nombre, apellido, telefono, ip, 
     if repositorios.buscar_usuario_por_email(email) is not None:
         raise EmailRegistrado()
 
-    repositorios.marcar_codigo_usado(email)
+    if not repositorios.consumir_codigo(pendiente["id"]):
+        # Otro intento gano la carrera o el codigo expiro en el medio.
+        repositorios.registrar_log("codigo_expirado", None, ip, email)
+        raise CodigoExpirado()
     password_hash = crear_hash(password)
     usuario = repositorios.crear_usuario(
         email=email,
@@ -385,7 +388,9 @@ def restablecer_contrasena(email, codigo, nueva_password, ip):
     if verificar_password(nueva_password, usuario["password_hash"]):
         raise DatosInvalidos("La nueva contraseña no puede ser igual a la anterior")
 
-    repositorios.marcar_codigo_usado(email)
+    if not repositorios.consumir_codigo(pendiente["id"]):
+        repositorios.registrar_log("codigo_expirado", usuario["id"], ip, email)
+        raise CodigoExpirado()
     repositorios.actualizar_password(usuario["id"], crear_hash(nueva_password))
     repositorios.revocar_tokens_de_usuario(usuario["id"])
     repositorios.registrar_log("password_reset", usuario["id"], ip, email)
