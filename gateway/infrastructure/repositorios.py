@@ -19,6 +19,21 @@ def _uuid_a_texto(valor):
     return str(valor)
 
 
+def _a_uuid(valor):
+    """Normaliza a `uuid.UUID` lo que llega desde capas de arriba.
+
+    psycopg2 ya devuelve `uuid.UUID` para las columnas `uuid` (ver
+    `pg_pool.register_uuid`), asi que `refresh_tokens.user_id` puede entrar aca
+    como objeto y no como texto; `uuid.UUID(<UUID>)` revienta con
+    AttributeError. Se aceptan str, UUID y bytes(16).
+    """
+    if isinstance(valor, uuid.UUID):
+        return valor
+    if isinstance(valor, bytes):
+        return uuid.UUID(bytes=valor)
+    return uuid.UUID(str(valor))
+
+
 def _fila_a_usuario(fila, descripcion):
     if fila is None:
         return None
@@ -45,7 +60,7 @@ def buscar_usuario_por_id(user_id):
         with conexion.cursor() as cursor:
             cursor.execute(
                 f"SELECT {_CAMPOS_USUARIO} FROM usuarios WHERE id = %s",
-                (uuid.UUID(user_id),),
+                (_a_uuid(user_id),),
             )
             return _fila_a_usuario(cursor.fetchone(), cursor.description)
 
@@ -80,7 +95,7 @@ def actualizar_password(user_id, password_hash):
         with conexion.cursor() as cursor:
             cursor.execute(
                 "UPDATE usuarios SET password_hash = %s, password_configurada = true WHERE id = %s",
-                (password_hash, uuid.UUID(user_id)),
+                (password_hash, _a_uuid(user_id)),
             )
 
 
@@ -310,7 +325,7 @@ def actualizar_mfa(user_id, mfa_secret, mfa_activo):
                     mfa_secret_pendiente = NULL
                 WHERE id = %s
                 """,
-                (mfa_secret, bool(mfa_activo), uuid.UUID(user_id)),
+                (mfa_secret, bool(mfa_activo), _a_uuid(user_id)),
             )
 
 
@@ -321,7 +336,7 @@ def guardar_mfa_pendiente(user_id, mfa_secret):
         with conexion.cursor() as cursor:
             cursor.execute(
                 "UPDATE usuarios SET mfa_secret_pendiente = %s WHERE id = %s",
-                (mfa_secret, uuid.UUID(user_id)),
+                (mfa_secret, _a_uuid(user_id)),
             )
 
 
@@ -338,7 +353,7 @@ def promover_mfa_pendiente(user_id):
                     mfa_activo = true
                 WHERE id = %s AND mfa_secret_pendiente IS NOT NULL
                 """,
-                (uuid.UUID(user_id),),
+                (_a_uuid(user_id),),
             )
             return cursor.rowcount > 0
 
@@ -362,7 +377,7 @@ def vincular_google(user_id, google_sub):
                 SET google_sub = %s
                 WHERE id = %s
                 """,
-                (google_sub, uuid.UUID(user_id)),
+                (google_sub, _a_uuid(user_id)),
             )
 
 

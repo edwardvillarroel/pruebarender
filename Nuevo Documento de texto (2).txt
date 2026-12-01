@@ -1,0 +1,71 @@
+[2026-12-01 23:39:36,964] ERROR in app: Exception on /api/auth/refresh [POST]
+Traceback (most recent call last):
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask_cors/extension.py", line 206, in wrapped_function
+    return cors_after_request(app_any.make_response(f(*args, **kwargs)))
+                                                    ~^^^^^^^^^^^^^^^^^
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask_limiter/extension.py", line 1303, in __inner
+    return cast(R, flask.current_app.ensure_sync(obj)(*a, **k))
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/opt/render/project/src/gateway/api/routes/auth_routes.py", line 425, in refrescar
+    sesion = rotar_refresh(jti, _ip_cliente(), servicio_tokens)
+  File "/opt/render/project/src/gateway/application/auth.py", line 684, in rotar_refresh
+    usuario = repositorios.buscar_usuario_por_id(registro["user_id"])
+  File "/opt/render/project/src/gateway/infrastructure/repositorios.py", line 48, in buscar_usuario_por_id
+    (uuid.UUID(user_id),),
+     ~~~~~~~~~^^^^^^^^^
+  File "/opt/render/project/python/Python-3.13.5/lib/python3.13/uuid.py", line 178, in __init__
+    hex = hex.replace('urn:', '').replace('uuid:', '')
+          ^^^^^^^^^^^
+AttributeError: 'UUID' object has no attribute 'replace'
+127.0.0.1 - - [01/Dec/2026:23:39:36 +0000] "POST /api/auth/refresh HTTP/1.1" 500 265 "https://apolovibes3d.cl/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+10.236.26.150 - - [01/Dec/2026:23:39:37 +0000] "GET /health HTTP/1.1" 200 16 "-" "Render/1.0"
+127.0.0.1 - - [01/Dec/2026:23:39:37 +0000] "GET /api/productos/mas-vendidos?periodo=semana&limite=10 HTTP/1.1" 200 12031 "https://apolovibes3d.cl/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+127.0.0.1 - - [01/Dec/2026:23:39:41 +0000] "GET /api/productos/mas-vendidos?periodo=semana&limite=10 HTTP/1.1" 200 12031 "https://apolovibes3d.cl/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+10.236.26.150 - - [01/Dec/2026:23:39:42 +0000] "GET /health HTTP/1.1" 200 16 "-" "Render/1.0"
+127.0.0.1 - - [01/Dec/2026:23:39:44 +0000] "OPTIONS /api/auth/google/url HTTP/1.1" 200 0 "https://apolovibes3d.cl/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+127.0.0.1 - - [01/Dec/2026:23:39:44 +0000] "GET /api/auth/google/url HTTP/1.1" 200 353 "https://apolovibes3d.cl/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+10.236.26.150 - - [01/Dec/2026:23:39:47 +0000] "GET /health HTTP/1.1" 200 16 "-" "Render/1.0"
+10.236.26.150 - - [01/Dec/2026:23:39:52 +0000] "GET /health HTTP/1.1" 200 16 "-" "Render/1.0"
+127.0.0.1 - - [01/Dec/2026:23:39:53 +0000] "GET /api/auth/google/callback?state=Zc7EPc8r7HWwVCEj4xy1NA%7C1796168384.kUibmax2XMAzzwugduvLogXJhkWTmNmBes9zmapF9RI%3D&iss=https://accounts.google.com&code=4/0AUn6Hd9grJPULNPyKhXyOu0f_7heKkn2t_Vi0B26bXqpcQdFTkgv97_24wS0ka-L5hkoIA&scope=email+profile+https://www.googleapis.com/auth/userinfo.profile+https://www.googleapis.com/auth/userinfo.email+openid&authuser=1&hd=duocuc.cl&prompt=none HTTP/1.1" 302 259 "https://accounts.google.com/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+127.0.0.1 - - [01/Dec/2026:23:39:53 +0000] "OPTIONS /api/productos/mas-vendidos?periodo=semana&limite=10 HTTP/1.1" 200 0 "https://apolovibes3d.cl/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+127.0.0.1 - - [01/Dec/2026:23:39:53 +0000] "OPTIONS /api/auth/refresh HTTP/1.1" 200 0 "https://apolovibes3d.cl/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+[2026-12-01 23:39:55,163] ERROR in app: Exception on /api/auth/refresh [POST]
+Traceback (most recent call last):
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask_cors/extension.py", line 206, in wrapped_function
+    return cors_after_request(app_any.make_response(f(*args, **kwargs)))
+                                                    ~^^^^^^^^^^^^^^^^^
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/render/project/src/.venv/lib/python3.13/site-packages/flask_limiter/extension.py", line 1303, in __inner
+    return cast(R, flask.current_app.ensure_sync(obj)(*a, **k))
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/opt/render/project/src/gateway/api/routes/auth_routes.py", line 425, in refrescar
+    sesion = rotar_refresh(jti, _ip_cliente(), servicio_tokens)
+  File "/opt/render/project/src/gateway/application/auth.py", line 684, in rotar_refresh
+    usuario = repositorios.buscar_usuario_por_id(registro["user_id"])
+  File "/opt/render/project/src/gateway/infrastructure/repositorios.py", line 48, in buscar_usuario_por_id
+    (uuid.UUID(user_id),),
+     ~~~~~~~~~^^^^^^^^^
+  File "/opt/render/project/python/Python-3.13.5/lib/python3.13/uuid.py", line 178, in __init__
+    hex = hex.replace('urn:', '').replace('uuid:', '')
+          ^^^^^^^^^^^
+AttributeError: 'UUID' object has no attribute 'replace'
+127.0.0.1 - - [01/Dec/2026:23:39:55 +0000] "POST /api/auth/refresh HTTP/1.1" 500 265 "https://apolovibes3d.cl/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+127.0.0.1 - - [01/Dec/2026:23:39:55 +0000] "GET /api/productos/mas-vendidos?periodo=semana&limite=10 HTTP/1.1" 200 12031 "https://apolovibes3d.cl/" "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+10.236.26.150 - - [01/Dec/2026:23:39:57 +0000] "GET /health HTTP/1.1" 200 16 "-" "Render/1.0"
