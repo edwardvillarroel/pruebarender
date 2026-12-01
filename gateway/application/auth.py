@@ -619,9 +619,19 @@ def iniciar_sesion_google(email, google_sub, nombre, apellido, ip, user_agent, f
         if existente is not None:
             if not existente["activo"]:
                 raise CredencialesInvalidas()
-            if not existente.get("google_sub"):
+            sub_existente = existente.get("google_sub")
+            if sub_existente and sub_existente != google_sub:
+                repositorios.registrar_log(
+                    "login_google_conflicto", existente["id"], ip, email
+                )
+                raise DatosInvalidos(
+                    "Este correo ya está vinculado a otra cuenta de Google"
+                )
+            if not sub_existente:
                 repositorios.vincular_google(existente["id"], google_sub)
             usuario = repositorios.buscar_usuario_por_google_sub(google_sub)
+            if usuario is None:
+                usuario = repositorios.buscar_usuario_por_id(existente["id"])
         else:
             creado = repositorios.crear_usuario_google(
                 email=email,

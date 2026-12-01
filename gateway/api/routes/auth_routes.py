@@ -1,3 +1,4 @@
+import logging
 from urllib.parse import urlencode
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, request
@@ -39,6 +40,8 @@ from gateway.application.auth import (
 )
 from gateway.infrastructure import google_oauth, recaptcha
 from gateway.infrastructure.token_service import TokenServiceFlaskJWT
+
+_log = logging.getLogger("gateway")
 
 auth_bp = Blueprint("auth", __name__)
 servicio_tokens = TokenServiceFlaskJWT()
@@ -490,6 +493,9 @@ def google_callback():
         detalle = getattr(e, "espera_seg", None)
         mensaje = "cuenta_inactiva" if isinstance(e, CredencialesInvalidas) else str(e)
         return _redirigir_al_front(login="google", error=mensaje)
+    except Exception:
+        _log.exception("Error inesperado en callback de Google OAuth")
+        return _redirigir_al_front(login="google", error="No se pudo iniciar sesión con Google")
 
     respuesta = _redirigir_al_front(login="google")
     return _aplicar_cookie_refresh(respuesta, sesion["refresh_token"])
