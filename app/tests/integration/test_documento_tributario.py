@@ -84,8 +84,7 @@ def pago_con_documentos(app, emisor):
         ProductoRepository(),
         _PasarelaFalsa(),
         CarritoRepositoryBd(),
-        None,
-        EmitirDocumentoTributario(
+        documentacion=EmitirDocumentoTributario(
             PedidoRepository(), DocumentoTributarioRepository(), emisor
         ),
     )
@@ -116,6 +115,7 @@ def _confirmar(client, pedido) -> dict:
         json={
             "x_reference": codificar_referencia(UUID(pedido["id"])),
             "x_result": "completed",
+            "x_amount": str(int(pedido["total"])),
         },
     )
     assert respuesta.status_code == 200, respuesta.get_json()

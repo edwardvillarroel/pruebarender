@@ -15,7 +15,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
 
 import psycopg2  # noqa: E402
 
-from gateway.infrastructure import ddl, repositorios as R  # noqa: E402
+from gateway.infrastructure import esquema, repositorios as R  # noqa: E402
 
 fallos: list[str] = []
 
@@ -36,10 +36,10 @@ def sql(q, params=()):
     return filas
 
 
-print("1. DDL idempotente")
-ddl.crear_tablas()
-ddl.crear_tablas()
-check("crear_tablas() corre dos veces sin error", True)
+print("1. Esquema migrado")
+esquema.verificar_esquema()
+esquema.verificar_esquema()
+check("verificar_esquema() pasa dos veces (read-only)", True)
 
 print("\n2. usuarios")
 email = f"prueba_r3_{uuidlib.uuid4().hex[:8]}@example.com"

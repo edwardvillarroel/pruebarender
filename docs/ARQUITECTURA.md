@@ -120,7 +120,7 @@ gateway/
 ├── main.py                 → from gateway import create_app
 ├── __init__.py             → create_app(): CORS con credentials, JWTManager, limiter,
 │                             /health, headers de seguridad, montaje opcional del SPA,
-│                             crear_tablas() para tablas de seguridad
+│                             verificar_esquema() read-only al arrancar
 ├── config.py
 ├── api/
 │   ├── rate_limit.py
@@ -131,7 +131,7 @@ gateway/
 ├── application/auth.py     → casos de uso de autenticación
 ├── domain/seguridad.py
 └── infrastructure/         → pg_pool, repositorios, token_service, google_oauth,
-                             recaptcha, correo, ddl, proxy httpx
+                             recaptcha, correo, esquema, proxy httpx
 ```
 
 Autenticación: login, refresh con rotación y detección de reuso del `jti`, logout, `me`, MFA, Google OAuth y cambio de contraseña. Access token de 15 min; refresh de 7 días en cookie HttpOnly (`path=/api/auth`, `Secure` y `SameSite` configurables). Límites: 5/min en login y 10/min en refresh, por IP.
@@ -202,9 +202,9 @@ El factory `create_app()` instancia los casos de uso con sus repositorios y los 
 
 `usuario_actual()` y `rol_actual()` son seguros solo si la ruta además lleva `@requiere_sesion()`. Los guards están aplicados en escrituras de catálogo, carrito, pedidos, cupones, usuarios, ventas, reseñas, reportes y diseño.
 
-**Tareas de cron (`app/api/routes/diseno_routes.py:624-661`)**
+**Tareas de cron (`app/api/routes/diseno_routes.py:624-649`)**
 
-`POST /admin/cotizaciones/purgar` y `POST /admin/cotizaciones/migrar` exigen `CRON_SECRET` configurado (si no, `503`) y comparan `X-Cron-Secret` con `hmac.compare_digest` (si no coincide, `401`). Ambos aceptan `dry_run`.
+`POST /admin/cotizaciones/purgar` exige `CRON_SECRET` configurado (si no, `503`) y compara `X-Cron-Secret` con `hmac.compare_digest` (si no coincide, `401`). Acepta `dry_run`. El proxy del gateway limita esta ruta a 5 intentos por minuto y por IP (`gateway/api/routes/proxy_routes.py`); el resto de las rutas proxeadas no tiene límite.
 
 **Contrato de errores (`app/api/middleware/error_handler.py`, registrado en `app/__init__.py:54-56`)**
 
@@ -433,5 +433,5 @@ La condición que debería cumplirse para que los derivados sean seguros es que 
 
 - `D:\apolovibes-front`: `package.json`, `vite.config.js`, `src/App.jsx`, `src/services/api.js`, `src/services/catalogo.js`, `src/components/LoginModal.jsx`, `src/components/SeguridadModal.jsx`, `src/components/AvisoMfaAdmin.jsx`, `README.md`.
 - `D:\Cotizador-ApoloVibes`: `main.py`, `requirements.txt`, `reporte_entrenamiento.json`, clasificadores TFLite.
-- `C:\Users\jonca\ApoloVibes`: `app/__init__.py`, `app/config.py`, `app/api/__init__.py`, `app/api/middleware/auth.py`, `app/api/middleware/error_handler.py`, modelos ORM de `pedidos`, `pagos` y `solicitudes_diseno`, `app/api/routes/diseno_routes.py`, `app/infrastructure/imagenes/firmas_upload.py`, `app/infrastructure/storage/supabase_storage.py`, `gateway/__init__.py`, `gateway/config.py`, `gateway/api/routes/proxy_routes.py`, `gateway/api/routes/auth_routes.py`, `gateway/application/auth.py`, `gateway/domain/seguridad.py`, `gateway/infrastructure/proxy.py`, `gateway/infrastructure/token_service.py`, `gateway/infrastructure/repositorios.py`, `gateway/infrastructure/ddl.py`, `gateway/tests/test_proxy.py`, `render.yaml`, `scripts/iniciar_render.sh`, `migrations/postgres/*.sql`.
+- `C:\Users\jonca\ApoloVibes`: `app/__init__.py`, `app/config.py`, `app/api/__init__.py`, `app/api/middleware/auth.py`, `app/api/middleware/error_handler.py`, modelos ORM de `pedidos`, `pagos` y `solicitudes_diseno`, `app/api/routes/diseno_routes.py`, `app/infrastructure/imagenes/firmas_upload.py`, `app/infrastructure/storage/supabase_storage.py`, `gateway/__init__.py`, `gateway/config.py`, `gateway/api/routes/proxy_routes.py`, `gateway/api/routes/auth_routes.py`, `gateway/application/auth.py`, `gateway/domain/seguridad.py`, `gateway/infrastructure/proxy.py`, `gateway/infrastructure/token_service.py`, `gateway/infrastructure/repositorios.py`, `gateway/infrastructure/esquema.py`, `gateway/tests/test_proxy.py`, `render.yaml`, `scripts/iniciar_render.sh`, `migrations/postgres/*.sql`.
 - Documentación cotejada contra código: `docs/CHECKLIST-A06-DISENO-SEGURO.md`, `docs/CHECKLIST-A08-INTEGRIDAD.md`, `docs/DEPLOY_RENDER_V2NET.md` y `docs/SGSI-INTERNO-APOLOVIBES3D.md`.

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
 from app.domain.entities.cupon import Cupon
+from app.domain.time import utcnow
 from app.infrastructure.database.connection import db
 from app.infrastructure.database.models.cupon_model import CuponModel
 
@@ -30,7 +30,6 @@ class CuponRepository:
             valor=Decimal(str(cupon.valor)),
             activo=cupon.activo,
             uso_unico=cupon.uso_unico,
-            usado=cupon.usado,
             usado_por=cupon.usado_por,
             usado_en=cupon.usado_en,
             creado_por=cupon.creado_por,
@@ -41,31 +40,46 @@ class CuponRepository:
         db.session.refresh(modelo)
         return self._a_entidad(modelo)
 
-    def marcar_usado(self, cupon: Cupon, usuario_id: UUID) -> Cupon:
-        modelo = db.session.get(CuponModel, cupon.id)
-        if modelo is None:
-            raise ValueError("Cupón no encontrado")
-        modelo.usado = True
-        modelo.usado_por = usuario_id
-        modelo.usado_en = datetime.utcnow()
-        if modelo.uso_unico:
-            modelo.activo = False
+    def consumir(self, cupon: Cupon, usuario_id: UUID) -> bool:
+        """Consume un cupón de uso único de forma atómica.
+
+        Devuelve True solo si esta llamada ganó la carrera: el UPDATE exige que
+        `usado_en` siga en NULL, así que dos pagos concurrentes no pueden
+        canjear el mismo cupón. Devuelve False si ya estaba usado o si dejó de
+        estar activo.
+        """
+        filas = (
+            db.session.query(CuponModel)
+            .filter(
+                CuponModel.id == cupon.id,
+                CuponModel.uso_unico.is_(True),
+                CuponModel.activo.is_(True),
+                CuponModel.usado_en.is_(None),
+            )
+            .update(
+                {
+                    CuponModel.usado_en: utcnow(),
+                    CuponModel.usado_por: usuario_id,
+                },
+                synchronize_session=False,
+            )
+        )
         db.session.commit()
-        db.session.refresh(modelo)
-        return self._a_entidad(modelo)
+        return filas == 1
 
     def liberar(self, cupon: Cupon, usuario_id: UUID) -> Cupon:
+        """Suelta un cupón consumido por este usuario.
 
+        No toca `activo`: si un admin deshabilitó el cupón, liberarlo no debe
+        volver a habilitarlo.
+        """
         modelo = db.session.get(CuponModel, cupon.id)
         if modelo is None:
             raise ValueError("Cupón no encontrado")
         if modelo.usado_por != usuario_id:
             return cupon
-        modelo.usado = False
         modelo.usado_por = None
         modelo.usado_en = None
-        if modelo.uso_unico:
-            modelo.activo = True
         db.session.commit()
         db.session.refresh(modelo)
         return self._a_entidad(modelo)
@@ -86,7 +100,6 @@ class CuponRepository:
             valor=float(modelo.valor),
             activo=modelo.activo,
             uso_unico=modelo.uso_unico,
-            usado=modelo.usado,
             usado_por=modelo.usado_por,
             usado_en=modelo.usado_en,
             creado_por=modelo.creado_por,

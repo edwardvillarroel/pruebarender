@@ -70,3 +70,33 @@ def test_verificar_firma_con_secret_key_rechaza_firma_incorrecta():
         cliente.verificar_firma({"x_amount": "1000", "x_signature": "no-valida"})
         is False
     )
+
+
+def test_validar_notificacion_acepta_la_cuenta_y_la_moneda_configuradas():
+    cliente = TuuCliente(_config("secreto-real"))
+
+    assert cliente.validar_notificacion(
+        {"x_account_id": "62224230", "x_currency": "CLP"}
+    ) is True
+
+
+def test_validar_notificacion_rechaza_otra_cuenta():
+    cliente = TuuCliente(_config("secreto-real"))
+
+    assert cliente.validar_notificacion(
+        {"x_account_id": "99999999", "x_currency": "CLP"}
+    ) is False
+
+
+def test_validar_notificacion_rechaza_otra_moneda():
+    cliente = TuuCliente(_config("secreto-real"))
+
+    assert cliente.validar_notificacion(
+        {"x_account_id": "62224230", "x_currency": "USD"}
+    ) is False
+
+
+def test_validar_notificacion_rechaza_si_faltan_los_campos():
+    cliente = TuuCliente(_config("secreto-real"))
+
+    assert cliente.validar_notificacion({}) is False

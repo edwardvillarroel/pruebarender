@@ -13,7 +13,6 @@ class CuponModel(db.Model):
     valor = db.Column(db.Numeric(10, 2), nullable=False)
     activo = db.Column(db.Boolean, nullable=False, default=True)
     uso_unico = db.Column(db.Boolean, nullable=False, default=False)
-    usado = db.Column(db.Boolean, nullable=False, default=False)
     usado_por = db.Column(db.Uuid, db.ForeignKey("usuarios.id"))
     usado_en = db.Column(db.DateTime(timezone=True))
     creado_por = db.Column(db.Uuid, db.ForeignKey("usuarios.id"))

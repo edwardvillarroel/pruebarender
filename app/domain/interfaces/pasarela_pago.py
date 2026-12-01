@@ -38,3 +38,13 @@ class PasarelaPago(ABC):
     @abstractmethod
     def verificar_firma(self, parametros: dict[str, str]) -> bool:
         raise NotImplementedError
+
+    def validar_notificacion(self, parametros: dict[str, str]) -> bool:
+        """Chequeos de la notificación que van más allá de la firma.
+
+        La firma prueba que el mensaje lo emitió la pasarela con nuestro
+        secreto; esto agrega la semántica propia del proveedor (cuenta y
+        moneda). Por defecto no exige nada, así que las implementaciones que
+        no lo necesiten no cambian.
+        """
+        return True

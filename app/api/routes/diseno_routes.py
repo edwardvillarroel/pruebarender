@@ -649,41 +649,6 @@ def purgar_cotizaciones_admin():
         return jsonify({"mensaje": "No pudimos purgar las cotizaciones."}), 500
 
 
-@diseno_bp.post("/admin/cotizaciones/migrar")
-def migrar_cotizaciones_storage():
-
-    try:
-        secreto = str(current_app.config.get("CRON_SECRET") or "")
-        if not secreto:
-            return jsonify({"mensaje": "Migración no configurada"}), 503
-        header = request.headers.get("X-Cron-Secret") or ""
-        if not hmac.compare_digest(secreto.encode("utf-8"), header.encode("utf-8")):
-            return jsonify({"mensaje": "No autorizado"}), 401
-
-        almacen = almacen_desde_config(current_app.config)
-        if almacen is None:
-            return jsonify({"mensaje": "Migración no configurada"}), 503
-
-        from app.application.diseno.migrar_cotizaciones import MigradorCotizaciones
-        from app.infrastructure.repositories.solicitud_diseno_repository import (
-            SolicitudDisenoRepository,
-        )
-
-        dry_run = (
-            (request.args.get("dry_run") or "").strip().lower()
-            in ("1", "true", "yes", "si")
-        )
-        resultado = MigradorCotizaciones(
-            SolicitudDisenoRepository(), almacen
-        ).ejecutar(dry_run=dry_run)
-        return jsonify(resultado), 200
-    except ValueError as e:
-        return jsonify({"mensaje": str(e)}), 503
-    except Exception:
-        current_app.logger.exception("Error migrando cotizaciones al bucket")
-        return jsonify({"mensaje": "No pudimos migrar las cotizaciones."}), 500
-
-
 @diseno_bp.delete("/cotizaciones/<uuid:solicitud_id>")
 @rol_requerido("admin")
 def eliminar_cotizacion(solicitud_id):

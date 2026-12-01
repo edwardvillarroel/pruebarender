@@ -54,15 +54,15 @@ def create_app(config_class: type[Config] = Config) -> Flask:
 
     _montar_frontend_produccion(app)
 
-    from gateway.infrastructure.ddl import crear_tablas
+    from gateway.infrastructure.esquema import verificar_esquema
 
     try:
-        crear_tablas()
+        verificar_esquema()
     except Exception as exc:
         raise RuntimeError(
-            "El gateway no pudo preparar su base de datos. "
-            "Revisa DATABASE_URL/PG_DSN (o POSTGRES_*) y que la base sea "
-            f"accesible. Causa original: {exc}"
+            "El gateway no pudo verificar el esquema de su base de datos. "
+            "Revisa DATABASE_URL/PG_DSN (o POSTGRES_*), que la base sea "
+            f"accesible y que migrations/postgres/ esté aplicado. Causa original: {exc}"
         ) from exc
 
     return app

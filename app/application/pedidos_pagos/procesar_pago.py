@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from app.application.common.calculos import calcular_total_con_envio
@@ -79,6 +80,7 @@ class ProcesarPago:
             return self._iniciar_cotizacion(dto)
 
         pedido, detalles = self._construir_pedido(dto)
+        cupon_a_consumir = None
         if getattr(dto, "cupon_codigo", None) and self._cupones:
             cupon = self._cupones.get_by_codigo(dto.cupon_codigo)
             if cupon and cupon.puede_usarse():
@@ -94,11 +96,18 @@ class ProcesarPago:
                     pedido.total = total_desc
                     pedido.descuento_cupon = descuento
                     pedido.cupon_codigo = dto.cupon_codigo
+                    if cupon.uso_unico:
+                        cupon_a_consumir = cupon
             else:
                 raise ValueError("Cupón inválido o ya utilizado")
 
         self._validar_total_esperado(pedido.total, dto.total_esperado)
         self._pedidos.crear_con_detalles(pedido, detalles)
+        if cupon_a_consumir is not None and not self._cupones.consumir(
+            cupon_a_consumir, pedido.usuario_id
+        ):
+            self._descartar_pedido(pedido)
+            raise ValueError("Cupón inválido o ya utilizado")
 
         pago = Pago(
             pedido_id=pedido.id,
@@ -109,6 +118,7 @@ class ProcesarPago:
         try:
             self._pagos.add(pago)
         except ClaveIdempotenciaOcupada:
+            self._liberar_cupon(cupon_a_consumir, pedido.usuario_id)
             self._descartar_pedido(pedido)
             reintento = self._buscar_reintento(dto)
             if reintento is not None:
@@ -167,21 +177,15 @@ class ProcesarPago:
 
         return ResultadoIntentoPago(url=pago.url_intento, token=pago.token)
 
-    def _canjear_cupon(self, pedido: Pedido) -> None:
-
-        codigo = getattr(pedido, "cupon_codigo", None)
-        if not codigo or self._cupones is None:
+    def _liberar_cupon(self, cupon: Any, usuario_id: Any) -> None:
+        if cupon is None or self._cupones is None:
             return
         try:
-            cupon = self._cupones.get_by_codigo(codigo)
-            if cupon is None or not cupon.uso_unico or cupon.usado:
-                return
-            self._cupones.marcar_usado(cupon, pedido.usuario_id)
-        except Exception:  # noqa: BLE001 - el cupón no puede romper el pago
+            self._cupones.liberar(cupon, usuario_id)
+        except Exception:  # noqa: BLE001 - liberar es best-effort
             logger.exception(
-                "No se pudo marcar el cupón %s como usado (pedido %s)",
-                codigo,
-                pedido.id,
+                "No se pudo liberar el cupón %s del pedido descartado",
+                getattr(cupon, "codigo", cupon.id),
             )
 
     def _descartar_pedido(self, pedido: Pedido) -> None:
@@ -209,6 +213,10 @@ class ProcesarPago:
     def confirmar(self, parametros: dict[str, str]) -> ResultadoConfirmacionPago:
         if not self._pasarela.verificar_firma(parametros):
             raise ErrorPasarela("Firma inválida de la pasarela de pagos")
+        if not self._pasarela.validar_notificacion(parametros):
+            raise ErrorPasarela(
+                "La notificación no corresponde a esta cuenta o moneda"
+            )
 
         referencia = parametros.get("x_reference")
         if not referencia:
@@ -225,7 +233,12 @@ class ProcesarPago:
 
         resultado = (parametros.get("x_result") or "").lower()
         if resultado == "completed":
-            if pago is not None and pago.estado == EstadoPago.COMPLETADO:
+            if pago is None:
+                raise ErrorPasarela(
+                    "La notificación de pago no corresponde a un pago registrado"
+                )
+            self._validar_monto_notificado(parametros, pago)
+            if pago.estado == EstadoPago.COMPLETADO:
                 self._emitir_documento(pedido)
                 return ResultadoConfirmacionPago(
                     estado="completado", pedido_id=str(pedido.id),
@@ -235,18 +248,14 @@ class ProcesarPago:
             try:
                 productos_avisar = self._descontar_stock(pedido)
             except ValueError as exc:
-                return self._rechazar(pedido, pago, str(exc))
-            if pago is not None:
-                pago.estado = EstadoPago.COMPLETADO
-                self._pagos.update(pago)
+                return self._confirmar_sin_stock(pedido, pago, str(exc))
+            pago.estado = EstadoPago.COMPLETADO
+            self._pagos.update(pago)
             self._avisar_admin_stock(productos_avisar)
-            self._canjear_cupon(pedido)
             if pedido.cotizacion_id is None:
                 self._carritos.eliminar(str(pedido.usuario_id))
             self._emitir_documento(pedido)
-            estado_pago = (
-                pago.estado.value if pago is not None else "completado"
-            )
+            estado_pago = pago.estado.value
             correo_enviado = self._enviar_comprobante(pedido, estado_pago)
             self._avisar_admin_pedido(
                 pedido,
@@ -493,6 +502,59 @@ class ProcesarPago:
         pago.estado = EstadoPago.FALLIDO
         self._pagos.update(pago)
         self._pedidos.actualizar_estado(pedido.id, EstadoPedido.CANCELADO)
+
+    def _confirmar_sin_stock(
+        self, pedido: Pedido, pago: Pago, motivo: str
+    ) -> ResultadoConfirmacionPago:
+        """El cobro se completó pero el stock se agotó en la carrera.
+
+        No corresponde marcar FALLIDO/CANCELADO: la plata ya salió del
+        cliente. El pago queda COMPLETADO, el pedido pendiente y el admin
+        recibe el aviso para resolverlo (reponer stock o reembolsar).
+        """
+        logger.critical(
+            "Pago completado sin stock: pedido=%s pago=%s motivo=%s. "
+            "El pedido queda pendiente y el pago completado.",
+            pedido.id,
+            pago.id,
+            motivo,
+        )
+        pago.estado = EstadoPago.COMPLETADO
+        self._pagos.update(pago)
+        if pedido.cotizacion_id is None:
+            self._carritos.eliminar(str(pedido.usuario_id))
+        self._avisar_admin_pedido(
+            pedido,
+            _email_del_cliente(pedido.direccion_envio) or "",
+            "pagado_sin_stock",
+        )
+        return ResultadoConfirmacionPago(
+            estado="completado_sin_stock",
+            pedido_id=str(pedido.id),
+            mensaje=(
+                "Pago confirmado, pero el stock se agotó: el pedido quedó "
+                "pendiente y se avisó al administrador"
+            ),
+            cotizacion_id=self._cotizacion_id(pedido),
+        )
+
+    @staticmethod
+    def _validar_monto_notificado(
+        parametros: dict[str, str], pago: Pago
+    ) -> None:
+        crudo = str(parametros.get("x_amount") or "").strip()
+        if not crudo:
+            raise ErrorPasarela("La notificación no incluye el monto")
+        try:
+            monto = Decimal(crudo)
+        except InvalidOperation:
+            raise ErrorPasarela(
+                "El monto de la notificación no es válido"
+            ) from None
+        if monto != Decimal(int(pago.monto)):
+            raise ErrorPasarela(
+                "El monto notificado no coincide con el pago registrado"
+            )
 
     def _emitir_documento(self, pedido: Pedido) -> None:
 

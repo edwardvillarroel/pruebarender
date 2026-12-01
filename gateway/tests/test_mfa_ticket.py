@@ -11,9 +11,9 @@ USER_ID = str(uuid4())
 
 @pytest.fixture
 def app(monkeypatch):
-    from gateway.infrastructure import ddl
+    from gateway.infrastructure import esquema
 
-    monkeypatch.setattr(ddl, "crear_tablas", lambda: None)
+    monkeypatch.setattr(esquema, "verificar_esquema", lambda: None)
 
     from gateway import create_app
 

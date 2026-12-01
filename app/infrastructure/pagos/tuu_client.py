@@ -69,6 +69,11 @@ class TuuCliente(PasarelaPago):
         recibida = str(parametros.get("x_signature") or "")
         return hmac.compare_digest(esperada, recibida)
 
+    def validar_notificacion(self, parametros: dict[str, str]) -> bool:
+        cuenta = str(parametros.get("x_account_id") or "").strip()
+        moneda = str(parametros.get("x_currency") or "").strip().upper()
+        return cuenta == str(self._account_id) and moneda == "CLP"
+
     def _construir_payload(self, solicitud: SolicitudPago) -> dict[str, Any]:
         parametros: dict[str, Any] = {
             "x_account_id": self._account_id,
