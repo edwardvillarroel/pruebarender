@@ -4,11 +4,16 @@ import os
 from typing import Any, Dict, Optional
 import requests
 
+
+class CotizadorNoConfigurado(RuntimeError):
+    """Falta APOLO_API_KEY: se evita llamar al servicio externo con clave vacia."""
+
+
 class ClienteCotizadorIA:
     def __init__(self, base_url: Optional[str] = None, timeout: int = 30, api_key: Optional[str] = None):
         self.base_url = (base_url or os.getenv("COTIZADOR_IA_URL") or "http://127.0.0.1:8000").rstrip("/")
         self.timeout = timeout
-        self.api_key = api_key or os.getenv("APOLO_API_KEY") or ""
+        self.api_key = (api_key or os.getenv("APOLO_API_KEY") or "").strip()
 
     def estimar(
         self,
@@ -23,6 +28,11 @@ class ClienteCotizadorIA:
         material_usuario: Optional[str] = None,
         color: str = "Negro"
     ) -> Dict[str, Any]:
+
+        if not self.api_key:
+            raise CotizadorNoConfigurado(
+                "APOLO_API_KEY no esta configurada; no se llama al cotizador."
+            )
 
         files = {
             "file": (filename or "imagen.jpg", io.BytesIO(imagen_bytes), "image/jpeg"),

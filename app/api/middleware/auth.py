@@ -1,3 +1,4 @@
+import hmac
 from functools import wraps
 
 from flask import current_app, jsonify, request
@@ -8,7 +9,8 @@ def _es_cliente_interno_valido() -> bool:
     secreto = current_app.config.get("INTERNAL_SECRET") or ""
     if not secreto:
         return False
-    return (request.headers.get("X-Internal-Secret") or "") == secreto
+    recibido = request.headers.get("X-Internal-Secret") or ""
+    return hmac.compare_digest(recibido.encode("utf-8"), secreto.encode("utf-8"))
 
 
 def requiere_sesion():

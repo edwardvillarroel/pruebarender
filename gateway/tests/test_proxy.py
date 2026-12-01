@@ -64,3 +64,32 @@ def test_reenviar_sigue_filtrando_headers_internos(monkeypatch):
     assert contenido == b'{"ok": true}'
     assert "Content-Type" in cabeceras
     assert "X-Internal-Secret" not in cabeceras
+
+
+def test_reenviar_no_permite_inyectar_cabeceras_internas(monkeypatch):
+    cliente_stub = _ClienteStub(
+        _RespuestaStub(200, b'{"ok": true}', {"Content-Type": "application/json"})
+    )
+    monkeypatch.setattr(proxy, "_cliente", cliente_stub)
+    app = Flask(__name__)
+    app.config["BACKEND_INTERNAL_URL"] = "http://127.0.0.1:8000"
+    app.config["INTERNAL_SECRET"] = "secreto-real"
+    with app.test_request_context(
+        "/api/pedidos",
+        method="POST",
+        headers={
+            "X-Internal-Secret": "inyectado-por-el-cliente",
+            "X-User-Id": "00000000-0000-0000-0000-000000000000",
+            "X-User-Rol": "admin",
+        },
+    ):
+        proxy.reenviar(
+            "pedidos",
+            request,
+            {"X-User-Id": "usuario-real", "X-User-Rol": "cliente"},
+        )
+
+    cabeceras = cliente_stub.llamadas[0]["headers"]
+    assert cabeceras["X-Internal-Secret"] == "secreto-real"
+    assert cabeceras["X-User-Id"] == "usuario-real"
+    assert cabeceras["X-User-Rol"] == "cliente"
