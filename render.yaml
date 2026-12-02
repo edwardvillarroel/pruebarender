@@ -12,6 +12,11 @@ services:
       - { key: DB_BACKEND, value: postgres }
       - { key: GATEWAY_SECRET_KEY, generateValue: true }
       - { key: SECRET_KEY, generateValue: true }
+      # Secreto propio de los JWT (access/refresh/MFA). Sin esta variable el
+      # gateway firma los tokens con GATEWAY_SECRET_KEY (config.py:15), con lo
+      # que un solo valor protege tokens, sesion Flask y state de Google OAuth.
+      # Rotarla desloguea a todos los usuarios: hacerlo en momento de baja.
+      - { key: GATEWAY_JWT_SECRET, generateValue: true }
       - { key: GATEWAY_COOKIE_SECURE, value: "true" }
       - { key: BACKEND_INTERNAL_URL, value: "http://127.0.0.1:8000" }
       - { key: INTERNAL_SECRET, generateValue: true }

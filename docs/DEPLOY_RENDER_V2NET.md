@@ -34,8 +34,9 @@ refresh (`SameSite=Strict`, `Path=/api/auth`) viaja sin problema: es same-site.
 | Variable | Valor / nota |
 |---|---|
 | `DATABASE_URL` | Connection string Postgres/Supabase (Session Pooler). Obligatoria. |
-| `SECRET_KEY` | Generada (`generateValue`) — compartir con gateway. |
-| `GATEWAY_SECRET_KEY` | Generada (`generateValue`). |
+| `SECRET_KEY` | Generada (`generateValue`) — solo la usa el **backend** (`app/config.py`: firma de estimación, solicitud de diseño, fallback de `UPLOAD_SIGN_SECRET`). |
+| `GATEWAY_SECRET_KEY` | Generada (`generateValue`) — la lee el gateway para su `SECRET_KEY` (sesión Flask, state de Google OAuth). |
+| `GATEWAY_JWT_SECRET` | Generada (`generateValue`) — firma access/refresh/MFA. Sin ella `JWT_SECRET_KEY` cae en `GATEWAY_SECRET_KEY`. **Rotarla desloguea a todos los usuarios.** |
 | `DB_BACKEND` | `postgres` |
 | `BACKEND_INTERNAL_URL` | `http://127.0.0.1:8000` (interno, mismo servicio). |
 | `INTERNAL_SECRET` | Generada (`generateValue`) — **mismo valor** en backend y gateway. Firma la frontera `gateway → backend`; sin ella el backend rechaza toda request autenticada (fail-closed, OWASP A01). |
