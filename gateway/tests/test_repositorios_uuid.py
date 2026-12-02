@@ -20,6 +20,7 @@ from gateway.application import auth as auth_app
 from gateway.infrastructure import repositorios
 
 _USER_ID = uuid.UUID("d213347d-2edf-4df6-9a7e-73c05fdc2918")
+_FAMILIA = uuid.UUID("9d1f2a3b-0000-4000-8000-000000000001")
 
 
 class _CursorFalso:
@@ -42,17 +43,21 @@ class _CursorFalso:
         self._resultado = None
         if "RETURNING user_id" in texto:
             # Reclamo atomico de la rotacion: solo el ganador recibe la fila.
-            self.description = [("user_id",)]
+            self.description = [("user_id",), ("familia_id",)]
             self._resultado = self._db["reclamo"]
         elif "make_interval" in texto:
-            # Ventana de gracia: ¿dejo otra rotacion un refresh vigente?
+            # Ventana de gracia: ¿dejo la familia un refresh vigente?
             self._resultado = self._db.get("rotacion_reciente")
         elif texto.startswith("UPDATE refresh_tokens") and "WHERE user_id =" in texto:
             # Revocacion total del usuario (la que hay que evitar por accidente).
             self._db["nuke"] = True
+        elif texto.startswith("UPDATE refresh_tokens") and "WHERE familia_id =" in texto:
+            # Revocacion de una sola sesion: es la que corresponde ante un reuso.
+            self._db["familia_revocada"] = True
         elif "FROM refresh_tokens" in texto:
             self.description = [
-                ("jti",), ("user_id",), ("expira_en",), ("revocado",)
+                ("jti",), ("user_id",), ("expira_en",), ("revocado",),
+                ("familia_id",),
             ]
             self._resultado = self._db["refresh"]
         elif "FROM usuarios WHERE id" in texto:
@@ -89,6 +94,7 @@ def db(monkeypatch):
         "reclamo": None,
         "rotacion_reciente": None,
         "nuke": False,
+        "familia_revocada": False,
     }
 
     @contextmanager
@@ -130,10 +136,11 @@ def test_el_refresh_rota_cuando_user_id_llega_como_uuid(db):
         _USER_ID,
         datetime.now(timezone.utc) + timedelta(days=1),
         False,
+        _FAMILIA,
     )
     db["usuario"] = _fila_usuario()
-    # El reclamo atomico devuelve el user_id tal cual lo entrega el driver.
-    db["reclamo"] = (_USER_ID,)
+    # El reclamo atomico devuelve user_id y familia tal cual el driver.
+    db["reclamo"] = (_USER_ID, _FAMILIA)
 
     sesion = auth_app.rotar_refresh(
         "6f7d60ec-0000-4000-8000-000000000000",

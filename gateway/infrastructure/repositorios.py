@@ -99,15 +99,23 @@ def actualizar_password(user_id, password_hash):
             )
 
 
-def guardar_refresh(jti, user_id, expira_en, ip, user_agent):
+def guardar_refresh(jti, user_id, expira_en, ip, user_agent, familia_id=None):
+    """Alta de un refresh. Si no se pasa familia, abre una sesion nueva.
+
+    Es lo que hace un login: los refresh de un dispositivo no pueden revocar a
+    los de otro, asi que cada alta arranca con su propia familia salvo que la
+    rotacion pase la heredada.
+    """
+    familia = familia_id if familia_id is not None else uuid.uuid4()
     with adquirir_conexion() as conexion:
         with conexion.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO refresh_tokens (jti, user_id, expira_en, revocado, ip, user_agent)
-                VALUES (%s, %s, %s, false, %s, %s)
+                INSERT INTO refresh_tokens
+                    (jti, user_id, expira_en, revocado, ip, user_agent, familia_id)
+                VALUES (%s, %s, %s, false, %s, %s, %s)
                 """,
-                (jti, user_id, expira_en, ip, user_agent),
+                (jti, user_id, expira_en, ip, user_agent, familia),
             )
 
 
@@ -116,7 +124,7 @@ def buscar_refresh(jti):
         with conexion.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT jti, user_id, expira_en, revocado
+                SELECT jti, user_id, expira_en, revocado, familia_id
                 FROM refresh_tokens
                 WHERE jti = %s
                 """,
@@ -149,6 +157,16 @@ def revocar_tokens_de_usuario(user_id):
             )
 
 
+def revocar_familia(familia_id):
+    """Cierra una sesion (todos los refresh de un mismo login/dispositivo)."""
+    with adquirir_conexion() as conexion:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                "UPDATE refresh_tokens SET revocado = true WHERE familia_id = %s",
+                (familia_id,),
+            )
+
+
 def reclamar_rotacion(jti, nuevo_jti, expira_en, ip, user_agent="rotacion"):
     """Reclama el jti y guarda su sucesor en una sola transaccion.
 
@@ -159,7 +177,11 @@ def reclamar_rotacion(jti, nuevo_jti, expira_en, ip, user_agent="rotacion"):
     "reclamado" y "reponido". Si el INSERT falla, se revierte el reclamo junto
     con el, asi que nunca queda un jti consumido sin sucesor.
 
-    Devuelve el user_id reclamado, o None si otro ganador llego primero.
+    La familia se toma del `RETURNING`, no de la capa de arriba: el sucesor
+    hereda la sesion del reclamado en la misma sentencia, sin posibilidad de
+    desincronizarse.
+
+    Devuelve (user_id, familia_id) reclamados, o None si otro gano primero.
     """
     with adquirir_conexion() as conexion:
         with conexion.cursor() as cursor:
@@ -170,31 +192,32 @@ def reclamar_rotacion(jti, nuevo_jti, expira_en, ip, user_agent="rotacion"):
                  WHERE jti = %s
                    AND revocado = false
                    AND expira_en > now()
-                RETURNING user_id
+                RETURNING user_id, familia_id
                 """,
                 (jti,),
             )
             fila = cursor.fetchone()
             if fila is None:
                 return None
-            user_id = fila[0]
+            user_id, familia_id = fila
             cursor.execute(
                 """
-                INSERT INTO refresh_tokens (jti, user_id, expira_en, revocado, ip, user_agent)
-                VALUES (%s, %s, %s, false, %s, %s)
+                INSERT INTO refresh_tokens
+                    (jti, user_id, expira_en, revocado, ip, user_agent, familia_id)
+                VALUES (%s, %s, %s, false, %s, %s, %s)
                 """,
-                (nuevo_jti, user_id, expira_en, ip, user_agent),
+                (nuevo_jti, user_id, expira_en, ip, user_agent, familia_id),
             )
-            return user_id
+            return user_id, familia_id
 
 
-def rotacion_reciente(user_id, segundos=10):
-    """True si hace menos de `segundos` que una rotacion dejo un refresh vigente.
+def rotacion_reciente(familia_id, segundos=10):
+    """True si hace menos de `segundos` que esta familia dejo un refresh vigente.
 
     Es lo que separa un reuso real (token robado, la victima quieta) de una
-    rotacion concurrente legitima (dos pestañas del mismo navegador). Solo se
-    consultan los sucesores que `rotar_refresh` crea con `user_agent =
-    'rotacion'`, asi que un login nuevo no entra en la ventana.
+    rotacion concurrente legitima (dos pestañas del mismo navegador). Se acota
+    a la familia: un login nuevo en otro dispositivo no puede apagar la
+    deteccion de reuso de esta sesion.
     """
     with adquirir_conexion() as conexion:
         with conexion.cursor() as cursor:
@@ -202,13 +225,13 @@ def rotacion_reciente(user_id, segundos=10):
                 """
                 SELECT 1
                 FROM refresh_tokens
-                 WHERE user_id = %s
+                 WHERE familia_id = %s
                    AND revocado = false
                    AND user_agent = 'rotacion'
                    AND creado_en > now() - make_interval(secs => %s)
                  LIMIT 1
                 """,
-                (user_id, segundos),
+                (familia_id, segundos),
             )
             return cursor.fetchone() is not None
 

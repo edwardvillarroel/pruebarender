@@ -13,6 +13,8 @@ class _Cursor:
     def execute(self, sql, params=None):
         if "information_schema.tables" in sql:
             self._filas = [(t,) for t in self._conexion.tablas]
+        elif "table_name = 'refresh_tokens'" in sql:
+            self._filas = [(c,) for c in self._conexion.columnas_refresh]
         elif "information_schema.columns" in sql:
             self._filas = [(c,) for c in self._conexion.columnas]
         elif "pg_indexes" in sql:
@@ -29,10 +31,15 @@ class _Cursor:
 
 
 class _Conexion:
-    def __init__(self, tablas=None, columnas=None, indices=None):
+    def __init__(self, tablas=None, columnas=None, columnas_refresh=None, indices=None):
         self.tablas = list(esquema._TABLAS_REQUERIDAS) if tablas is None else tablas
         self.columnas = (
             list(esquema._COLUMNAS_USUARIOS) if columnas is None else columnas
+        )
+        self.columnas_refresh = (
+            list(esquema._COLUMNAS_REFRESH_TOKENS)
+            if columnas_refresh is None
+            else columnas_refresh
         )
         self.indices = list(esquema._INDICES_REQUERIDOS) if indices is None else indices
 
@@ -75,4 +82,12 @@ def test_un_indice_faltante_se_reporta(monkeypatch):
     _inyectar(monkeypatch, _Conexion(indices=[]))
 
     with pytest.raises(RuntimeError, match="bloqueos_login_clave_tipo_uq"):
+        esquema.verificar_esquema()
+
+
+def test_falta_la_familia_de_los_refresh_y_el_gateway_no_arranca(monkeypatch):
+    """El deploy no puede adelantarse a la migracion 016 sin que se note."""
+    _inyectar(monkeypatch, _Conexion(columnas_refresh=[]))
+
+    with pytest.raises(RuntimeError, match=r"refresh_tokens\.familia_id"):
         esquema.verificar_esquema()

@@ -22,6 +22,12 @@ _COLUMNAS_USUARIOS = (
     "eliminado_en",
 )
 
+# Sin esto el gateway arranca aunque le falte la familia: el esquema solo
+# miraba `usuarios`, asi que un deploy adelantado a la migracion reventaria
+# `/auth/refresh` con un 500 para todos los usuarios sin ningun aviso al
+# arrancar.
+_COLUMNAS_REFRESH_TOKENS = ("familia_id",)
+
 _INDICES_REQUERIDOS = ("bloqueos_login_clave_tipo_uq",)
 
 
@@ -60,6 +66,20 @@ def verificar_esquema() -> None:
             f"columna usuarios.{columna}"
             for columna in _COLUMNAS_USUARIOS
             if columna not in columnas
+        ]
+
+        cursor.execute(
+            """
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = current_schema() AND table_name = 'refresh_tokens'
+            """
+        )
+        columnas_refresh = {fila[0] for fila in cursor.fetchall()}
+        faltantes += [
+            f"columna refresh_tokens.{columna}"
+            for columna in _COLUMNAS_REFRESH_TOKENS
+            if columna not in columnas_refresh
         ]
 
         cursor.execute(

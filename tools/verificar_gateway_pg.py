@@ -75,6 +75,40 @@ R.guardar_refresh(jti, uid, dt.datetime.now(dt.timezone.utc) + dt.timedelta(days
 r = R.buscar_refresh(jti)
 check("guardar_refresh + buscar_refresh", r is not None and r["jti"] == jti)
 check("  revocado es booleano y arranca en false", r["revocado"] is False)
+check("  cada alta abre su propia familia", r["familia_id"] is not None)
+familia_a = r["familia_id"]
+
+print("\n3b. rotacion atomica por familia")
+en_1_dia = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+jti2 = uuidlib.uuid4().hex
+R.guardar_refresh(jti2, uid, en_1_dia, "1.2.3.4", "pytest")
+familia_b = R.buscar_refresh(jti2)["familia_id"]
+check("dos altas del mismo usuario crean familias distintas", familia_a != familia_b)
+
+sucesor = uuidlib.uuid4().hex
+reclamo = R.reclamar_rotacion(jti2, sucesor, en_1_dia, "1.2.3.4")
+check("reclamar_rotacion devuelve (user_id, familia_id)", reclamo is not None)
+check("  el sucesor hereda la familia del reclamado",
+      reclamo is not None and reclamo[1] == familia_b)
+check("  el reclamado queda revocado", R.buscar_refresh(jti2)["revocado"] is True)
+check("  el sucesor nace vigente", R.buscar_refresh(sucesor)["revocado"] is False)
+check("  un segundo reclamo del mismo jti pierde",
+      R.reclamar_rotacion(jti2, uuidlib.uuid4().hex, en_1_dia, "1.2.3.4") is None)
+
+check("rotacion_reciente ve al sucesor de esa familia",
+      R.rotacion_reciente(familia_b) is True)
+check("rotacion_reciente no mira otras familias del mismo usuario",
+      R.rotacion_reciente(familia_a) is False)
+
+jti3 = uuidlib.uuid4().hex
+R.guardar_refresh(jti3, uid, en_1_dia, "1.2.3.4", "pytest")
+familia_c = R.buscar_refresh(jti3)["familia_id"]
+R.revocar_familia(familia_b)
+check("revocar_familia cierra la sesion comprometida",
+      R.buscar_refresh(sucesor)["revocado"] is True)
+check("revocar_familia deja viva otra sesion del mismo usuario",
+      R.buscar_refresh(jti3)["revocado"] is False, f"familia_c={familia_c}")
+
 R.revocar_refresh(jti)
 check("revocar_refresh deja revocado=true", R.buscar_refresh(jti)["revocado"] is True)
 R.revocar_tokens_de_usuario(uid)

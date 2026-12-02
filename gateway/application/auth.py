@@ -674,22 +674,22 @@ def iniciar_sesion_google(email, google_sub, nombre, apellido, ip, user_agent, f
 
 
 
-def _al_perder_el_reclamo(user_id, ip):
+def _al_perder_el_reclamo(familia_id, user_id, ip):
     """Separa una rotacion concurrente de un reuso real, y actua.
 
-    Un falso positivo aca es caro: revocar todo el usuario cerraria las
-    sesiones de todos los dispositivos por una carrera entre pestañas. Por eso
-    solo se revoca la familia completa si no hay ninguna rotacion reciente que
-    explique el estado revocado.
+    Un falso positivo aca es caro: revocar todas las sesiones del usuario
+    cerraria todos los dispositivos por una carrera entre dos pestanas del mismo
+    navegador. Por eso se revoca solo la familia, y solo si no hay ninguna
+    rotacion reciente que explique el estado revocado.
     """
-    if repositorios.rotacion_reciente(user_id):
+    if repositorios.rotacion_reciente(familia_id):
         repositorios.registrar_log(
             "refresh_concurrente", user_id, ip, "otra pestaña roto este token antes"
         )
         raise RotacionConcurrente()
-    repositorios.revocar_tokens_de_usuario(user_id)
+    repositorios.revocar_familia(familia_id)
     repositorios.registrar_log(
-        "reuso", user_id, ip, "refresh revocado usado -> se revoca toda la sesion"
+        "reuso", user_id, ip, "refresh revocado usado -> se revoca la sesion"
     )
     raise ReusoDetectado(user_id)
 
@@ -699,8 +699,10 @@ def rotar_refresh(jti, ip, fabrica_tokens):
     if registro is None:
         raise CredencialesInvalidas()
 
+    familia_id = registro["familia_id"]
+
     if es_reuso(registro):
-        _al_perder_el_reclamo(registro["user_id"], ip)
+        _al_perder_el_reclamo(familia_id, registro["user_id"], ip)
 
     if esta_expirado(registro["expira_en"]):
         repositorios.registrar_log("refresh_expirado", registro["user_id"], ip, "")
@@ -729,7 +731,7 @@ def rotar_refresh(jti, ip, fabrica_tokens):
         jti, nuevo_jti_valor, expira_en, ip, "rotacion"
     )
     if reclamado is None:
-        _al_perder_el_reclamo(usuario["id"], ip)
+        _al_perder_el_reclamo(familia_id, usuario["id"], ip)
 
     repositorios.registrar_log("refresh_ok", usuario["id"], ip, "token rotado")
     return {
