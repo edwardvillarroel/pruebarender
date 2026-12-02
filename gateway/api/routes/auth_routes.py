@@ -19,6 +19,7 @@ from gateway.application.auth import (
     EmailRegistrado,
     MfaRequerido,
     ReusoDetectado,
+    RotacionConcurrente,
     SesionExpirada,
     activar_mfa,
     cambiar_contrasena,
@@ -423,6 +424,14 @@ def refrescar():
         return jsonify(mensaje="No hay sesión activa"), 401
     try:
         sesion = rotar_refresh(jti, _ip_cliente(), servicio_tokens)
+    except RotacionConcurrente:
+        # La cookie del navegador ya apunta al sucesor que creo la otra
+        # pestaña: no se borra nada, y un codigo explicito le dice al cliente
+        # que reintente en vez de cerrar la sesion.
+        return jsonify(
+            codigo="rotacion_concurrente",
+            mensaje="La sesión se renovó en otra pestaña",
+        ), 401
     except ReusoDetectado:
         respuesta = _borrar_cookie_refresh(
             jsonify(mensaje="Sesión comprometida. Vuelva a ingresar.")

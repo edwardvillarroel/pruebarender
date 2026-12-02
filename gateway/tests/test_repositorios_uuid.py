@@ -40,7 +40,17 @@ class _CursorFalso:
         texto = " ".join(consulta.split())
         self.description = None
         self._resultado = None
-        if "FROM refresh_tokens" in texto:
+        if "RETURNING user_id" in texto:
+            # Reclamo atomico de la rotacion: solo el ganador recibe la fila.
+            self.description = [("user_id",)]
+            self._resultado = self._db["reclamo"]
+        elif "make_interval" in texto:
+            # Ventana de gracia: ¿dejo otra rotacion un refresh vigente?
+            self._resultado = self._db.get("rotacion_reciente")
+        elif texto.startswith("UPDATE refresh_tokens") and "WHERE user_id =" in texto:
+            # Revocacion total del usuario (la que hay que evitar por accidente).
+            self._db["nuke"] = True
+        elif "FROM refresh_tokens" in texto:
             self.description = [
                 ("jti",), ("user_id",), ("expira_en",), ("revocado",)
             ]
@@ -76,6 +86,9 @@ def db(monkeypatch):
         "consultas": [],
         "refresh": None,
         "usuario": None,
+        "reclamo": None,
+        "rotacion_reciente": None,
+        "nuke": False,
     }
 
     @contextmanager
@@ -119,6 +132,8 @@ def test_el_refresh_rota_cuando_user_id_llega_como_uuid(db):
         False,
     )
     db["usuario"] = _fila_usuario()
+    # El reclamo atomico devuelve el user_id tal cual lo entrega el driver.
+    db["reclamo"] = (_USER_ID,)
 
     sesion = auth_app.rotar_refresh(
         "6f7d60ec-0000-4000-8000-000000000000",
@@ -137,7 +152,7 @@ def test_el_refresh_rota_cuando_user_id_llega_como_uuid(db):
         if consulta.startswith("INSERT INTO refresh_tokens")
     ]
     assert len(insertos) == 1
-    assert insertos[0][1] == str(_USER_ID)
+    assert insertos[0][1] == _USER_ID
 
 
 @pytest.mark.parametrize(

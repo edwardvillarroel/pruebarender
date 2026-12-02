@@ -149,6 +149,70 @@ def revocar_tokens_de_usuario(user_id):
             )
 
 
+def reclamar_rotacion(jti, nuevo_jti, expira_en, ip, user_agent="rotacion"):
+    """Reclama el jti y guarda su sucesor en una sola transaccion.
+
+    El UPDATE con `revocado = false` es el reclamo: de dos rotaciones
+    concurrentes por el mismo jti, Postgres deja pasar a una sola y la otra
+    recibe None. El INSERT del sucesor corre en la misma transaccion para que
+    quien pierde siempre observe el sucesor ya confirmado, sin ventana entre
+    "reclamado" y "reponido". Si el INSERT falla, se revierte el reclamo junto
+    con el, asi que nunca queda un jti consumido sin sucesor.
+
+    Devuelve el user_id reclamado, o None si otro ganador llego primero.
+    """
+    with adquirir_conexion() as conexion:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE refresh_tokens
+                   SET revocado = true
+                 WHERE jti = %s
+                   AND revocado = false
+                   AND expira_en > now()
+                RETURNING user_id
+                """,
+                (jti,),
+            )
+            fila = cursor.fetchone()
+            if fila is None:
+                return None
+            user_id = fila[0]
+            cursor.execute(
+                """
+                INSERT INTO refresh_tokens (jti, user_id, expira_en, revocado, ip, user_agent)
+                VALUES (%s, %s, %s, false, %s, %s)
+                """,
+                (nuevo_jti, user_id, expira_en, ip, user_agent),
+            )
+            return user_id
+
+
+def rotacion_reciente(user_id, segundos=10):
+    """True si hace menos de `segundos` que una rotacion dejo un refresh vigente.
+
+    Es lo que separa un reuso real (token robado, la victima quieta) de una
+    rotacion concurrente legitima (dos pestañas del mismo navegador). Solo se
+    consultan los sucesores que `rotar_refresh` crea con `user_agent =
+    'rotacion'`, asi que un login nuevo no entra en la ventana.
+    """
+    with adquirir_conexion() as conexion:
+        with conexion.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT 1
+                FROM refresh_tokens
+                 WHERE user_id = %s
+                   AND revocado = false
+                   AND user_agent = 'rotacion'
+                   AND creado_en > now() - make_interval(secs => %s)
+                 LIMIT 1
+                """,
+                (user_id, segundos),
+            )
+            return cursor.fetchone() is not None
+
+
 def registrar_log(evento, user_id, ip, detalle):
     with adquirir_conexion() as conexion:
         with conexion.cursor() as cursor:

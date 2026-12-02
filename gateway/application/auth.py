@@ -56,6 +56,16 @@ class ReusoDetectado(Exception):
     pass
 
 
+class RotacionConcurrente(Exception):
+    """Otra pestaña o instancia roto este refresh un instante antes.
+
+    No es un ataque: la cookie del navegador ya apunta al sucesor, asi que se
+    responde sin cerrar nada y el cliente puede reintentar.
+    """
+
+    pass
+
+
 class SesionExpirada(Exception):
     pass
 
@@ -664,18 +674,33 @@ def iniciar_sesion_google(email, google_sub, nombre, apellido, ip, user_agent, f
 
 
 
+def _al_perder_el_reclamo(user_id, ip):
+    """Separa una rotacion concurrente de un reuso real, y actua.
+
+    Un falso positivo aca es caro: revocar todo el usuario cerraria las
+    sesiones de todos los dispositivos por una carrera entre pestañas. Por eso
+    solo se revoca la familia completa si no hay ninguna rotacion reciente que
+    explique el estado revocado.
+    """
+    if repositorios.rotacion_reciente(user_id):
+        repositorios.registrar_log(
+            "refresh_concurrente", user_id, ip, "otra pestaña roto este token antes"
+        )
+        raise RotacionConcurrente()
+    repositorios.revocar_tokens_de_usuario(user_id)
+    repositorios.registrar_log(
+        "reuso", user_id, ip, "refresh revocado usado -> se revoca toda la sesion"
+    )
+    raise ReusoDetectado(user_id)
+
+
 def rotar_refresh(jti, ip, fabrica_tokens):
     registro = repositorios.buscar_refresh(jti)
     if registro is None:
         raise CredencialesInvalidas()
 
     if es_reuso(registro):
-        user_id = registro["user_id"]
-        repositorios.revocar_tokens_de_usuario(user_id)
-        repositorios.registrar_log(
-            "reuso", user_id, ip, "refresh revocado usado -> se revoca toda la sesion"
-        )
-        raise ReusoDetectado(user_id)
+        _al_perder_el_reclamo(registro["user_id"], ip)
 
     if esta_expirado(registro["expira_en"]):
         repositorios.registrar_log("refresh_expirado", registro["user_id"], ip, "")
@@ -688,8 +713,6 @@ def rotar_refresh(jti, ip, fabrica_tokens):
         )
         raise CredencialesInvalidas()
 
-    repositorios.revocar_refresh(jti)
-
     nuevo_jti_valor = nuevo_jti()
     expira_en = calcular_expiracion(DURACION_REFRESH_MINUTOS)
     tokens = fabrica_tokens.crear_par(
@@ -699,7 +722,15 @@ def rotar_refresh(jti, ip, fabrica_tokens):
         refresh_jti=nuevo_jti_valor,
         refresh_expira=expira_en,
     )
-    repositorios.guardar_refresh(nuevo_jti_valor, usuario["id"], expira_en, ip, "rotacion")
+
+    # El reclamo es la unica seccion critica: si otro llego primero aca, los
+    # tokens recien acuñados se descartan y no se toca nada mas.
+    reclamado = repositorios.reclamar_rotacion(
+        jti, nuevo_jti_valor, expira_en, ip, "rotacion"
+    )
+    if reclamado is None:
+        _al_perder_el_reclamo(usuario["id"], ip)
+
     repositorios.registrar_log("refresh_ok", usuario["id"], ip, "token rotado")
     return {
         "access_token": tokens["access_token"],
