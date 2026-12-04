@@ -32,6 +32,8 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         )
         origenes = [origen for origen in origenes if origen != "*"]
     CORS(app, origins=origenes, supports_credentials=True)
+    # Misma whitelist para el guard de Origin de /api/auth (gateway/api/csrf.py).
+    app.config["ORIGENES_PERMITIDOS"] = list(origenes)
     JWTManager(app)
     limiter.init_app(app)
 

@@ -264,7 +264,7 @@ A propósito al final: si leés esto antes, vas a confundir "código viejo que q
 - `cupon_routes.py` lee `g.usuario_id`, que el middleware nunca setea.
 - `configurar_mfa` (GET) desactiva MFA como efecto secundario.
 - Codigos de registro y recuperación comparten tabla y se invalidan entre sí.
-- `_ip_real()` toma el último `X-Forwarded-For` (spoofable) y el rate limit es en memoria.
+- ~~`_ip_real()` tomaba el último `X-Forwarded-For` (spoofable)~~ → corregido: usa la primera entrada (contrato de Render). El rate limit sigue en memoria (por worker, se resetea al reiniciar).
 - `X-Cron-Secret` del cliente se reenvía tal cual al backend.
 - `docs/ARQUITECTURA.md` dice 5/min para login (el código dice 20/min) y passlib (el código usa bcrypt directo).
 - Los números de tests de `AGENTS.md` (533) y del runbook (151) están por debajo de lo que hoy se colecta (≈799, dependiendo de las dependencias opcionales).

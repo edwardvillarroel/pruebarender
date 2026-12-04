@@ -3,7 +3,8 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, request
 from flask_jwt_extended import decode_token, get_jwt_identity
-from gateway.api.rate_limit import limiter
+from gateway.api.csrf import COOKIE_MFA, COOKIE_REFRESH, validar_origin
+from gateway.api.rate_limit import limiter, _ip_real
 from gateway.api.sesion import sesion_requerida
 from gateway.application.auth import (
     BloqueoMfa,
@@ -47,7 +48,10 @@ _log = logging.getLogger("gateway")
 auth_bp = Blueprint("auth", __name__)
 servicio_tokens = TokenServiceFlaskJWT()
 
-COOKIE_REFRESH = "refresh_token"
+# Todas las escrituras de este blueprint pasan por la validacion de Origin
+# (defensa anti-CSRF en capa, complementaria a SameSite=Strict).
+auth_bp.before_request(validar_origin)
+
 _FRONTEND_URL = "http://localhost:5173"
 
 
@@ -62,12 +66,10 @@ def _redirigir_al_front(**parametros):
 
 
 def _ip_cliente():
-    reenviada = request.headers.get("X-Forwarded-For", "")
-    if reenviada:
-        ultima = reenviada.split(",")[-1].strip()
-        if ultima:
-            return ultima[:45]
-    return request.remote_addr or "0.0.0.0"
+    # Misma clave que el rate limit: primera entrada de X-Forwarded-For
+    # (la IP real del cliente, segun el contrato de Render), truncada a
+    # 45 caracteres (limite de la columna ip en logs_seguridad).
+    return _ip_real()[:45]
 
 
 def _user_agent():
@@ -106,9 +108,6 @@ def _borrar_cookie_refresh(respuesta):
         httponly=True,
     )
     return respuesta
-
-
-COOKIE_MFA = "mfa_ticket"
 
 
 def _sete_cookie_mfa(respuesta, ticket):
