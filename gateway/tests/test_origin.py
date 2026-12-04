@@ -1,9 +1,11 @@
-"""Validacion de Origin en /api/auth (defensa anti-CSRF explicita).
+"""Validacion de Origin en /api (defensa anti-CSRF explicita).
 
-SameSite=Strict en la cookie de refresh es la primera linea, pero no
+SameSite=Strict en las cookies de sesion es la primera linea, pero no
 cubre navegadores sin soporte ni el vector same-site cross-origin (otro
 subdominio llamando a la API con la cookie de la victima). Estos tests
-fijan el contrato del before_request de gateway/api/csrf.py.
+fijan el contrato del before_request de gateway/api/csrf.py, que desde el
+BFF corre a nivel de aplicacion sobre todo el prefijo /api/ (el access
+token tambien vive en cookie).
 """
 
 import json
@@ -91,7 +93,11 @@ def test_los_get_no_se_ven_afectados(cliente):
 
 
 def test_las_rutas_fuera_de_auth_no_se_ven_afectadas(cliente):
-    """El guard es del blueprint auth: /api/csp-report no lo ve."""
+    """El guard es de toda /api/, pero /api/csp-report esta exenta.
+
+    El navegador manda el report de CSP sin cookies ni CORS previo: si el
+    guard lo frenara, el reporte se pierde en silencio.
+    """
     respuesta = cliente.post(
         "/api/csp-report",
         data=json.dumps({"csp-report": {"document-uri": "https://x"}}),

@@ -7,8 +7,10 @@ from flask import Flask, jsonify, redirect, send_from_directory
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 
-from gateway.api.rate_limit import limiter
+from gateway.api.csrf import validar_origin
+from gateway.api.rate_limit import limiter, _ip_real
 from gateway.config import Config
+from gateway.infrastructure.repositorios import registrar_log_seguro
 
 _log = logging.getLogger("gateway")
 
@@ -32,9 +34,29 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         )
         origenes = [origen for origen in origenes if origen != "*"]
     CORS(app, origins=origenes, supports_credentials=True)
-    # Misma whitelist para el guard de Origin de /api/auth (gateway/api/csrf.py).
+    # Misma whitelist para el guard de Origin de gateway/api/csrf.py.
     app.config["ORIGENES_PERMITIDOS"] = list(origenes)
-    JWTManager(app)
+    # Guard anti-CSRF a nivel de aplicacion sobre todo /api/: desde el BFF
+    # el access token vive en una cookie, asi que ya no protege solo al
+    # blueprint auth. Flask corre los before_request de la app antes que los
+    # del blueprint, asi que este ve la request antes que cualquier ruta.
+    app.before_request(validar_origin)
+    gestor_jwt = JWTManager(app)
+
+    @gestor_jwt.invalid_token_loader
+    def _registrar_access_invalido(motivo):
+        # Access token presente pero ilegible/firmado con otra clave. Los
+        # caducados tienen loader propio (expired_token_loader) y ahi no se
+        # registra: el ciclo de vida normal de 15 min no es un evento.
+        registrar_log_seguro(
+            "access_token_invalido",
+            None,
+            _ip_real()[:45],
+            str(motivo)[:500],
+        )
+        # Misma respuesta que el callback por defecto (422 + msg).
+        return jsonify(msg=motivo), 422
+
     limiter.init_app(app)
 
     @app.after_request

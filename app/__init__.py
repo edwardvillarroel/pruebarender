@@ -22,8 +22,12 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     from app.infrastructure.repositories.log_auditoria_repository import (
         LogAuditoriaRepository,
     )
+    from app.api.middleware.log_seguridad import guardar_en_bd
 
     app.config["AUDITORIA_SERVICE"] = GestionAuditoria(LogAuditoriaRepository())
+    # Rechazos de los guards internos (401/403) a la misma bitacora que
+    # escribe el gateway. Se inyecta para que los tests la reemplacen.
+    app.config["LOG_SEGURIDAD_SERVICE"] = guardar_en_bd
 
     @app.after_request
     def _cabeceras_seguridad(respuesta):

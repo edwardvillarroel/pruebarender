@@ -697,6 +697,15 @@ def _al_perder_el_reclamo(familia_id, user_id, ip):
 def rotar_refresh(jti, ip, fabrica_tokens):
     registro = repositorios.buscar_refresh(jti)
     if registro is None:
+        # Cookie firmada con nuestra clave pero sin fila: jti borrado, de
+        # otro entorno o armado a mano. Es el R2 del arbol de refresh y
+        # hasta ahora salia en silencio.
+        repositorios.registrar_log_seguro(
+            "refresh_jti_desconocido",
+            None,
+            ip,
+            f"jti {jti} no existe en refresh_tokens",
+        )
         raise CredencialesInvalidas()
 
     familia_id = registro["familia_id"]

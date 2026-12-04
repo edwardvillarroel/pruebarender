@@ -23,6 +23,22 @@ class Config:
     COOKIE_SAMESITE = (
         os.getenv("GATEWAY_COOKIE_SAMESITE", "").strip().capitalize() or "Strict"
     )
+    # BFF: el access token viaja en una cookie httpOnly, no en el cuerpo JSON
+    # (cualquier XSS lo leeria en cada refresh) ni en localStorage. "headers"
+    # queda PRIMERO para que el rollout sea compatible: mientras el frontend
+    # viejo siga mandando Authorization se usa ese, y cuando deje de mandarlo
+    # cae en la cookie. Ninguno de los dos lo expone al script.
+    JWT_TOKEN_LOCATION = ["headers", "cookies"]
+    JWT_ACCESS_COOKIE_NAME = "access_token"
+    # /api: cubre el proxy y el blueprint auth, y evita mandar la cookie en
+    # las rutas del SPA servidas por el propio gateway.
+    JWT_ACCESS_COOKIE_PATH = "/api"
+    JWT_COOKIE_SECURE = COOKIE_SECURE
+    JWT_COOKIE_SAMESITE = COOKIE_SAMESITE
+    # La defensa CSRF es SameSite=Strict + el guard de Origin de
+    # gateway/api/csrf.py. Con eso, el double-submit token que agregaria esta
+    # libreria en las cookies es redundante.
+    JWT_COOKIE_CSRF_PROTECT = False
     RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
     EMAIL_FROM = os.getenv("EMAIL_FROM", "")
 

@@ -17,6 +17,14 @@ def solo_admin():
     return jsonify(ok=True, usuario=usuario_actual())
 
 
+# Solo rol_requerido, como diseno_routes.py:336 y :653: sin requiere_sesion
+# arriba, un secreto invalido llega a la rama de 403 (con usuario en None).
+@guard_bp.get("/admin-directo")
+@rol_requerido("admin")
+def admin_directo():
+    return jsonify(ok=True)
+
+
 @pytest.fixture
 def client_guardas(app):
     app.register_blueprint(guard_bp, url_prefix="/api")
@@ -132,4 +140,68 @@ def test_compara_el_secreto_con_compare_digest(client_guardas, app, monkeypatch)
     assert respuesta.status_code == 200
     assert llamadas
     assert all(llamada == esperado for llamada in llamadas)
+
+
+# --- Registro de rechazos en logs_seguridad ---
+
+
+def _evento_registrado(app):
+    servicio = app.config["LOG_SEGURIDAD_SERVICE"]
+    assert servicio.call_count == 1
+    posicionales, keywords = servicio.call_args
+    return posicionales[0], keywords
+
+
+def test_un_rechazo_de_sesion_se_registra_sin_usuario(client_guardas, app):
+    respuesta = client_guardas.get("/api/solo-admin")
+
+    assert respuesta.status_code == 401
+    evento, keywords = _evento_registrado(app)
+    assert evento == "backend_rechazo_sesion"
+    # Sin secreto valido la cabecera X-User-Id no es de quien dice ser.
+    assert keywords["user_id"] is None
+    assert "/api/solo-admin" in keywords["detalle"]
+
+
+def test_un_rechazo_de_rol_registra_al_usuario_verificado(client_guardas, app):
+    respuesta = client_guardas.get("/api/solo-admin", headers=CABECERA_CLIENTE)
+
+    assert respuesta.status_code == 403
+    evento, keywords = _evento_registrado(app)
+    assert evento == "backend_rechazo_rol"
+    assert keywords["user_id"] == CABECERA_CLIENTE["X-User-Id"]
+    assert "'cliente'" in keywords["detalle"]
+
+
+def test_un_rechazo_de_rol_con_secreto_invalido_no_registra_usuario(
+    client_guardas, app
+):
+    # En /api/solo-admin, requiere_sesion (externo) corta antes con 401; la
+    # rama de 403 con secreto invalido solo es alcanzable en rutas donde
+    # rol_requerido va solo (diseno_routes.py:336/653).
+    respuesta = client_guardas.get(
+        "/api/admin-directo",
+        headers={**CABECERA_CLIENTE, "X-Internal-Secret": "otro-secreto"},
+    )
+
+    assert respuesta.status_code == 403
+    evento, keywords = _evento_registrado(app)
+    assert evento == "backend_rechazo_rol"
+    assert keywords["user_id"] is None
+
+
+def test_un_acceso_autorizado_no_registra_nada(client_guardas, app):
+    respuesta = client_guardas.get("/api/solo-admin", headers=CABECERA_ADMIN)
+
+    assert respuesta.status_code == 200
+    app.config["LOG_SEGURIDAD_SERVICE"].assert_not_called()
+
+
+def test_si_la_base_ca_el_rechazo_sigue_siendo_401(client_guardas, app):
+    app.config["LOG_SEGURIDAD_SERVICE"].side_effect = RuntimeError("base caida")
+
+    respuesta = client_guardas.get("/api/solo-admin")
+
+    assert respuesta.status_code == 401
+    assert respuesta.get_json()["mensaje"] == "Sesión requerida"
 

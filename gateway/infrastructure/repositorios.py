@@ -1,8 +1,11 @@
 
 
+import logging
 import uuid
 
 from gateway.infrastructure.pg_pool import adquirir_conexion
+
+_log = logging.getLogger("gateway")
 
 _CAMPOS_USUARIO = (
     "id, email, password_hash, nombre, apellido, rol, activo, "
@@ -246,6 +249,21 @@ def registrar_log(evento, user_id, ip, detalle):
                 """,
                 (evento, user_id, ip, detalle),
             )
+
+
+def registrar_log_seguro(evento, user_id, ip, detalle):
+    """Como `registrar_log`, pero nunca propaga.
+
+    Va en los caminos de rechazo (cookie ilegible, jti desconocido, access
+    token invalido): si la base esta caida o lenta, el evento se pierde pero
+    la respuesta de seguridad sigue siendo un 401 y no un 500.
+    """
+    try:
+        registrar_log(evento, user_id, ip, detalle)
+    except Exception:
+        _log.warning(
+            "No se pudo registrar %r en logs_seguridad", evento, exc_info=True
+        )
 
 
 def guardar_codigo(email, codigo_hash, expira_en):

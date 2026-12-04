@@ -2,8 +2,14 @@ import logging
 from urllib.parse import urlencode
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, request
-from flask_jwt_extended import decode_token, get_jwt_identity
-from gateway.api.csrf import COOKIE_MFA, COOKIE_REFRESH, validar_origin
+from flask_jwt_extended import (
+    decode_token,
+    get_jwt_identity,
+    set_access_cookies,
+    unset_access_cookies,
+)
+from jwt.exceptions import ExpiredSignatureError
+from gateway.api.csrf import COOKIE_MFA, COOKIE_REFRESH
 from gateway.api.rate_limit import limiter, _ip_real
 from gateway.api.sesion import sesion_requerida
 from gateway.application.auth import (
@@ -41,6 +47,7 @@ from gateway.application.auth import (
     verificar_mfa,
 )
 from gateway.infrastructure import google_oauth, recaptcha
+from gateway.infrastructure.repositorios import registrar_log_seguro
 from gateway.infrastructure.token_service import TokenServiceFlaskJWT
 
 _log = logging.getLogger("gateway")
@@ -48,9 +55,8 @@ _log = logging.getLogger("gateway")
 auth_bp = Blueprint("auth", __name__)
 servicio_tokens = TokenServiceFlaskJWT()
 
-# Todas las escrituras de este blueprint pasan por la validacion de Origin
-# (defensa anti-CSRF en capa, complementaria a SameSite=Strict).
-auth_bp.before_request(validar_origin)
+# El guard de Origin ya no vive aca: es de nivel de aplicacion y cubre todo
+# /api/ (ver gateway/api/csrf.py y create_app).
 
 _FRONTEND_URL = "http://localhost:5173"
 
@@ -93,13 +99,31 @@ def _aplicar_cookie_refresh(respuesta, refresh_token):
     return respuesta
 
 
-def _responder_con_sesion(cuerpo, sesion):
-    return _aplicar_cookie_refresh(
-        make_response(jsonify(**cuerpo)), sesion["refresh_token"]
-    )
+def _responder_con_sesion(sesion):
+    """Cierra la sesion en cookies; el cuerpo JSON solo trae `user`.
+
+    El access token NO va en el cuerpo: cualquier XSS lo leeria en cada
+    refresh. Vive en su cookie httpOnly (JWT_ACCESS_COOKIE_NAME) y el
+    frontend lo manda solo como cookie, sin `Authorization`.
+
+    El orden importa: primero refresh, despues access. Werkzeug expone un
+    solo header en `headers.get("Set-Cookie")` (el primero) y los tests de
+    rotacion leen el de refresh.
+    """
+    respuesta = make_response(jsonify(user=sesion["user"]))
+    _aplicar_cookie_refresh(respuesta, sesion["refresh_token"])
+    set_access_cookies(respuesta, sesion["access_token"])
+    return respuesta
 
 
-def _borrar_cookie_refresh(respuesta):
+def _borrar_cookies_sesion(respuesta):
+    """Cierra la sesion en cookies: refresh primero, access despues.
+
+    Mismo orden que `_responder_con_sesion` y por la misma razon: el header
+    que leen los tests es el primero, y en una sesion que se cierra eso es
+    el de refresh. Borrar el access sin el refresh dejaria al navegador con
+    una sesion "mitad abierta" que el proximo refresh reviviria.
+    """
     respuesta.delete_cookie(
         COOKIE_REFRESH,
         path="/api/auth",
@@ -107,6 +131,7 @@ def _borrar_cookie_refresh(respuesta):
         samesite=_samesite_cookie(),
         httponly=True,
     )
+    unset_access_cookies(respuesta)
     return respuesta
 
 
@@ -140,7 +165,19 @@ def _jti_del_cookie():
         return None
     try:
         return decode_token(token).get("jti")
-    except Exception:
+    except ExpiredSignatureError:
+        # Caducada: es lo que deja una sesion vieja, no un ataque. Loguear
+        # aca encharcaria logs_seguridad con el ciclo de vida normal.
+        return None
+    except Exception as exc:
+        # Firmada con nuestra clave pero ilegible (firma rota, cuerpo
+        # truncado, token de otro entorno): el R1 que antes salia en silencio.
+        registrar_log_seguro(
+            "refresh_token_invalido",
+            None,
+            _ip_cliente(),
+            f"cookie de refresh ilegible ({type(exc).__name__})",
+        )
         return None
 
 
@@ -187,9 +224,7 @@ def login():
             mensaje="Credenciales incorrectas",
             captcha_requerido=requiere_captcha_para_login(email),
         ), 401
-    return _responder_con_sesion(
-        {"access_token": sesion["access_token"], "user": sesion["user"]}, sesion
-    )
+    return _responder_con_sesion(sesion)
 
 
 @auth_bp.post("/auth/mfa/verificar")
@@ -205,7 +240,7 @@ def mfa_verificar():
             servicio_tokens,
         )
     except CredencialesInvalidas:
-        respuesta = _borrar_cookie_refresh(
+        respuesta = _borrar_cookies_sesion(
             _borrar_cookie_mfa(jsonify(mensaje="Código de verificación incorrecto o expirado"))
         )
         return respuesta, 401
@@ -218,9 +253,7 @@ def mfa_verificar():
             )
         )
         return respuesta, 429
-    respuesta = _responder_con_sesion(
-        {"access_token": sesion["access_token"], "user": sesion["user"]}, sesion
-    )
+    respuesta = _responder_con_sesion(sesion)
     return _borrar_cookie_mfa(respuesta)
 
 
@@ -252,7 +285,7 @@ def mfa_activar():
         "mensaje": "MFA activado. Guarda tus códigos de respaldo.",
         "codigos_respaldo": resultado["codigos_respaldo"],
     }
-    respuesta = _borrar_cookie_refresh(jsonify(**cuerpo))
+    respuesta = _borrar_cookies_sesion(jsonify(**cuerpo))
     return respuesta
 
 
@@ -271,7 +304,7 @@ def mfa_desactivar():
         return jsonify(mensaje="Contraseña incorrecta"), 401
     except CredencialesInvalidas:
         return jsonify(mensaje="Código incorrecto"), 400
-    respuesta = _borrar_cookie_refresh(
+    respuesta = _borrar_cookies_sesion(
         jsonify(mensaje="MFA desactivado. Se cerraron todas las sesiones.")
     )
     return respuesta
@@ -330,9 +363,7 @@ def confirmar_cuenta():
         return jsonify(mensaje="El código de verificación expiró. Solicita uno nuevo"), 400
     except EmailRegistrado:
         return jsonify(mensaje="Ya existe una cuenta con ese correo electrónico"), 409
-    return _responder_con_sesion(
-        {"access_token": sesion["access_token"], "user": sesion["user"]}, sesion
-    )
+    return _responder_con_sesion(sesion)
 
 
 @auth_bp.post("/auth/recuperar/crear-codigo")
@@ -409,7 +440,7 @@ def cambiar_contrasena_ruta():
         return jsonify(mensaje=str(e)), 400
     except (ContrasenaIncorrecta, CredencialesInvalidas):
         return jsonify(mensaje="Contraseña actual incorrecta"), 401
-    respuesta = _borrar_cookie_refresh(
+    respuesta = _borrar_cookies_sesion(
         jsonify(mensaje="Contraseña actualizada. Se cerraron todas las sesiones.")
     )
     return respuesta
@@ -432,16 +463,14 @@ def refrescar():
             mensaje="La sesión se renovó en otra pestaña",
         ), 401
     except ReusoDetectado:
-        respuesta = _borrar_cookie_refresh(
+        respuesta = _borrar_cookies_sesion(
             jsonify(mensaje="Sesión comprometida. Vuelva a ingresar.")
         )
         return respuesta, 401
     except (SesionExpirada, CredencialesInvalidas):
-        respuesta = _borrar_cookie_refresh(jsonify(mensaje="Sesión expirada"))
+        respuesta = _borrar_cookies_sesion(jsonify(mensaje="Sesión expirada"))
         return respuesta, 401
-    return _responder_con_sesion(
-        {"access_token": sesion["access_token"], "user": sesion["user"]}, sesion
-    )
+    return _responder_con_sesion(sesion)
 
 
 @auth_bp.post("/auth/logout")
@@ -449,7 +478,7 @@ def logout():
     jti = _jti_del_cookie()
     if jti is not None:
         cerrar_sesion(jti, _ip_cliente())
-    return _borrar_cookie_refresh(jsonify(mensaje="Sesion Cerrada"))
+    return _borrar_cookies_sesion(jsonify(mensaje="Sesion Cerrada"))
 
 @auth_bp.get("/auth/me")
 @sesion_requerida()
@@ -506,4 +535,8 @@ def google_callback():
         return _redirigir_al_front(login="google", error="No se pudo iniciar sesión con Google")
 
     respuesta = _redirigir_al_front(login="google")
-    return _aplicar_cookie_refresh(respuesta, sesion["refresh_token"])
+    _aplicar_cookie_refresh(respuesta, sesion["refresh_token"])
+    # Mismo tratamiento que el resto de las emisiones: el access va en su
+    # cookie httpOnly, no en ningun cuerpo que el frontend pueda leer.
+    set_access_cookies(respuesta, sesion["access_token"])
+    return respuesta
